@@ -230,28 +230,51 @@
       border-color: #38bdf8;
       background: rgba(2, 132, 199, 0.22);
     }
-    #tmeAntiPhotoWatermark {
-      pointer-events: none;
-      position: fixed;
-      inset: 0;
-      z-index: 45;
-      overflow: hidden;
-      opacity: 0.085;
-      display: none;
-    }
-    .dark #tmeAntiPhotoWatermark {
-      opacity: 0.11;
-    }
-    @keyframes tmeRecPulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.35; transform: scale(0.82); }
-    }
-    .tme-rec-dot {
-      animation: tmeRecPulse 1.15s ease-in-out infinite;
-    }
+    
+    
     .tme-blur-lock #appRoot {
       filter: blur(18px) brightness(0.45);
       pointer-events: none;
+    }
+
+    /* === V8 Pedagogical Math Presentation Studio === */
+    @keyframes tmeStepSlideIn {
+      from { opacity: 0; transform: translateY(14px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .tme-slide-step-active {
+      animation: tmeStepSlideIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .tme-slide-step-past {
+      opacity: 0.72;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .tme-slide-step-past:hover {
+      opacity: 0.96;
+    }
+    .tme-slide-projector-text {
+      font-size: clamp(1.12rem, 1.85vw, 1.72rem);
+      line-height: 1.65;
+    }
+    .tme-slide-dock {
+      opacity: 0.88;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    .tme-slide-dock:hover, .tme-slide-dock:focus-within {
+      opacity: 1;
+    }
+    .tme-wb-grid {
+      background-image: linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px),
+                        linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .tme-wb-oxy {
+      background-image:
+        linear-gradient(to right, transparent calc(50% - 1px), rgba(29,78,216,0.65) calc(50% - 1px), rgba(29,78,216,0.65) calc(50% + 1px), transparent calc(50% + 1px)),
+        linear-gradient(to bottom, transparent calc(50% - 1px), rgba(29,78,216,0.65) calc(50% - 1px), rgba(29,78,216,0.65) calc(50% + 1px), transparent calc(50% + 1px)),
+        linear-gradient(to right, rgba(148,163,184,0.2) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148,163,184,0.2) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
     }
   </style>
 </head>
@@ -262,7 +285,6 @@
 
   <!-- Main App Root -->
   <div id="appRoot" class="min-h-screen flex flex-col"></div>
-  <div id="tmeAntiPhotoWatermark" aria-hidden="true"></div>
   <div id="tmeAntiCheatCurtain" class="fixed inset-0 z-[100] hidden bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
     <div class="max-w-lg w-full bg-white dark:bg-slate-900 border-2 border-rose-600 rounded-2xl p-6 shadow-2xl text-center space-y-4">
       <div class="w-14 h-14 mx-auto rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-600 flex items-center justify-center">
@@ -272,14 +294,6 @@
       <p id="tmeCurtainReason" class="text-sm font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">Hệ thống phát hiện hành vi chụp màn hình, sao chép nội dung hoặc mở công cụ trái phép. Mọi hành vi chụp hình nhờ AI giải hộ sẽ bị ghi nhận biên bản và tính 0 điểm!</p>
       <button id="btnDismissAntiCheatCurtain" type="button" class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-extrabold shadow">Tôi đã hiểu và quay lại làm bài</button>
     </div>
-  </div>
-  <div id="tmeWebcamProctor" class="fixed bottom-4 right-4 z-[55] hidden bg-slate-950/95 border-2 border-rose-500/80 rounded-2xl overflow-hidden shadow-2xl w-44">
-    <div class="px-2.5 py-1 bg-rose-600 text-white text-[10px] font-black flex items-center justify-between">
-      <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-white tme-rec-dot inline-block"></span> ĐANG GHI HÌNH</span>
-      <button id="btnHideWebcamBox" type="button" class="text-white/80 hover:text-white font-bold" title="Thu nhỏ">×</button>
-    </div>
-    <video id="tmeProctorVideo" autoplay muted playsinline class="w-full h-28 object-cover bg-slate-900"></video>
-    <div id="tmeWebcamFallback" class="hidden px-2.5 py-3 text-[10px] text-amber-300 font-bold text-center leading-snug">Giám sát màn hình &amp; Nhật ký chống chụp ảnh AI đang bật</div>
   </div>
   <div id="tmeProgressHud" class="fixed top-4 left-1/2 -translate-x-1/2 z-[95] hidden w-[94vw] max-w-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-2 border-indigo-500/80 shadow-2xl rounded-2xl p-4 transition-all">
     <div class="flex items-center justify-between gap-3 mb-2">
@@ -2669,6 +2683,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       const es = state.examState;
       const mode = getEffectiveAntiCheatMode();
       es.tabSwitches = (es.tabSwitches || 0) + 1;
+      if (!Array.isArray(es.cheatLogs)) es.cheatLogs = [];
+      es.cheatLogs.push({ time: new Date().toLocaleTimeString('vi-VN'), type: 'Rời tab / Thu nhỏ cửa sổ', detail: `Lần ${es.tabSwitches}` });
       if (mode === 'STRICT') {
         submitExamNow(true);
       } else if (mode === 'WARN_LIMIT') {
@@ -3126,7 +3142,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
     }
 
     function speakProctorWarning(customMsg) {
-      const defaultMsg = 'Chú ý! Hệ thống giám sát phòng thi TechMath Edu đã kích hoạt chế độ ghi hình. Nghiêm cấm sử dụng điện thoại chụp hình đề thi, chụp màn hình, chuyển tab hoặc dùng AI giải hộ. Mọi hành vi chụp hình bài thi sẽ bị lập biên bản và tính không điểm ngay lập tức!';
+      const defaultMsg = 'Chú ý! Phòng thi trực tuyến TechMath Edu đã kích hoạt chế độ bảo mật toàn màn hình. Nghiêm cấm sử dụng điện thoại chụp hình đề thi, chụp màn hình, chuyển tab hoặc dùng AI giải hộ. Mọi hành vi vi phạm quy chế sẽ bị lập biên bản và tính không điểm ngay lập tức!';
       const text = customMsg || defaultMsg;
       playSecurityChime(!!customMsg);
       try {
@@ -3144,70 +3160,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       } catch (e) {}
     }
 
-    function updateAntiPhotoWatermark() {
-      const wm = document.getElementById('tmeAntiPhotoWatermark');
-      if (!wm) return;
-      const active = (state.activeView === 'exam' && state.examState && state.examState.started && !state.examState.submitted);
-      if (!active) {
-        wm.style.display = 'none';
-        return;
-      }
-      wm.style.display = 'block';
-      const es = state.examState;
-      const nowStr = new Date().toLocaleTimeString('vi-VN');
-      const stamp = `${es.studentName || 'THI SINH'} — ${es.studentClass || ''} — MA ${es.examCode || ''} — ${nowStr} — TECHMATHEDU`;
-      const shiftX = Math.floor(Math.random() * 28);
-      const shiftY = Math.floor(Math.random() * 20);
-      let tiles = '';
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 4; c++) {
-          tiles += `<div style="position:absolute;top:${r * 135 + shiftY - 30}px;left:${c * 390 + (r % 2) * 140 + shiftX - 80}px;transform:rotate(-24deg);font-size:13px;font-weight:800;white-space:nowrap;color:#1d4ed8;letter-spacing:0.06em;">${escapeHtml(stamp)}</div>`;
-        }
-      }
-      wm.innerHTML = tiles;
-    }
-
-    async function startProctorCamera() {
-      const box = document.getElementById('tmeWebcamProctor');
-      const vid = document.getElementById('tmeProctorVideo');
-      const fb = document.getElementById('tmeWebcamFallback');
-      const hideBtn = document.getElementById('btnHideWebcamBox');
-      if (!box) return;
-      box.classList.remove('hidden');
-      if (hideBtn) hideBtn.onclick = () => box.classList.add('hidden');
-      try {
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          __tmeWebcamStream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 200 }, audio: false });
-          if (vid) {
-            vid.srcObject = __tmeWebcamStream;
-            vid.classList.remove('hidden');
-          }
-          if (fb) fb.classList.add('hidden');
-          if (state.examState) state.examState.cameraActive = true;
-        } else {
-          throw new Error('No camera API');
-        }
-      } catch (e) {
-        if (vid) vid.classList.add('hidden');
-        if (fb) fb.classList.remove('hidden');
-        if (state.examState) state.examState.cameraActive = false;
-      }
-      clearInterval(__tmeWatermarkInterval);
-      updateAntiPhotoWatermark();
-      __tmeWatermarkInterval = setInterval(updateAntiPhotoWatermark, 15000);
-    }
-
-    function stopProctorCamera() {
-      clearInterval(__tmeWatermarkInterval);
-      const wm = document.getElementById('tmeAntiPhotoWatermark');
-      if (wm) wm.style.display = 'none';
-      const box = document.getElementById('tmeWebcamProctor');
-      if (box) box.classList.add('hidden');
-      if (__tmeWebcamStream) {
-        try { __tmeWebcamStream.getTracks().forEach(t => t.stop()); } catch (e) {}
-        __tmeWebcamStream = null;
-      }
-    }
+    function updateAntiPhotoWatermark() {}
+    function startProctorCamera() {}
+    function stopProctorCamera() {}
 
     function triggerAntiAiPhotoViolation(typeLabel, detailMsg) {
       if (state.activeView !== 'exam' || !state.examState || !state.examState.started || state.examState.submitted) return;
@@ -3314,7 +3269,6 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               </div>
               <button id="btnFontMinus" type="button" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-extrabold">A-</button>
               <button id="btnFontPlus" type="button" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-extrabold">A+</button>
-              <button id="btnOpenMatrixPublic" type="button" class="px-3 py-2 rounded-xl bg-emerald-500/90 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm transition">Ma trận 7991</button>
               <button id="btnGlobalFullscreen" type="button" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold transition">${(typeof document !== 'undefined' && (document.fullscreenElement || (document.body && document.body.classList.contains('tme-fs-mode')))) ? 'Thu gọn màn hình' : 'Toàn màn hình'}</button>
               <button id="btnToggleDark" type="button" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold flex items-center gap-1">
                 <i data-lucide="${state.settings.darkMode ? 'sun' : 'moon'}" class="w-3.5 h-3.5"></i>
@@ -3632,79 +3586,329 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       `;
     }
 
+    function buildPedagogicalSlidesForLesson(info) {
+      const lesson = info && info.lesson ? info.lesson : {};
+      const rawSlides = (Array.isArray(lesson.slides) && lesson.slides.length)
+        ? lesson.slides
+        : [{ title: lesson.title || 'Bài giảng Toán THPT', subtitle: info.chapterTitle || '', bullets: [lesson.lecture?.overview || ''], figure: '' }];
+
+      const splitIntoSteps = (arr) => {
+        const out = [];
+        (arr || []).forEach(item => {
+          const txt = String(item || '').trim();
+          if (!txt) return;
+          // Split multi-line items or very long paragraphs (>220 chars) cleanly without breaking LaTeX $...$
+          if (txt.includes('\n')) {
+            txt.split(/\n+/).map(s => s.trim()).filter(Boolean).forEach(s => out.push(s));
+          } else if (txt.length > 230 && !txt.includes('\\begin{')) {
+            const parts = txt.split(/(?<=[.;?!])\s+(?=[A-ZĐÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ])/).filter(Boolean);
+            if (parts.length > 1) parts.forEach(p => out.push(p.trim()));
+            else out.push(txt);
+          } else {
+            out.push(txt);
+          }
+        });
+        return out;
+      };
+
+      const slides = rawSlides.map((s, si) => {
+        const steps = splitIntoSteps(s.bullets || []);
+        const isFormula = /công thức|định nghĩa|định lí|định lý|tính chất|quy tắc/i.test(String(s.title || '') + ' ' + String(s.subtitle || ''));
+        return {
+          title: s.title || `Slide ${si + 1}`,
+          subtitle: s.subtitle || '',
+          steps: steps.length ? steps : ['Nội dung đang được cập nhật'],
+          figure: s.figure || '',
+          kind: s.kind || (si === 0 ? 'intro' : (isFormula ? 'formula' : 'concept')),
+          quiz: s.quiz || null
+        };
+      });
+
+      // Auto-enrich with lesson interactive quick-check slide if lesson has MCQ questions and no quiz slide yet
+      const mcqs = (lesson.questions || []).filter(q => q && q.type === 'mcq' && q.options);
+      if (mcqs.length && !slides.some(s => s.kind === 'quiz')) {
+        const q = mcqs[0];
+        slides.push({
+          title: 'Kiểm tra nhanh tại lớp',
+          subtitle: 'Học sinh thảo luận và chọn phương án đúng trước khi mở lời giải',
+          steps: [
+            `Đề bài: ${q.question || q.stem || ''}`,
+            `Đáp án đúng: ${q.answer || 'A'}`,
+            q.solution ? `Lời giải chi tiết: ${q.solution}` : 'Giáo viên chốt phương pháp giải nhanh trên bảng phụ.'
+          ],
+          figure: q.image || '',
+          kind: 'quiz',
+          quiz: q
+        });
+      }
+      return slides;
+    }
+
     function renderSlidesView() {
       const info = findLessonByRef(state.activeLessonRef);
       if (!info) { state.activeView = 'hub'; return renderHubView(); }
-      const slides = info.lesson.slides && info.lesson.slides.length ? info.lesson.slides : [{ title: info.lesson.title, subtitle: '', bullets: [info.lesson.lecture?.overview || ''], figure: '' }];
-      const idx = Math.max(0, Math.min(slides.length - 1, state.slideIdx));
+      const slides = buildPedagogicalSlidesForLesson(info);
+      const idx = Math.max(0, Math.min(slides.length - 1, state.slideIdx || 0));
       const slide = slides[idx];
-      const shownBullets = slide.bullets.slice(0, Math.max(1, state.slideRevealStep || 1));
+      const totalSteps = slide.steps.length;
+      if (typeof state.slideRevealStep !== 'number') state.slideRevealStep = 0;
+      const curStep = Math.max(0, Math.min(totalSteps, state.slideRevealStep));
       const isLightSlide = state.slideTheme === 'light';
+      const splitWb = !!state.slideSplitWb;
+      const wbBg = state.slideWbBg || 'white';
+      const isBlackout = !!state.slideBlackout;
+      const showGrid = !!state.slideShowGrid;
+      const showHelp = !!state.slideShowHelp;
+      const formulaHidden = !!state.slideFormulaHidden;
+      const timerSec = Number(state.slideTimerSec || 0);
+      const timerRunning = !!state.slideTimerRunning;
+      const timerText = `${String(Math.floor(timerSec / 60)).padStart(2, '0')}:${String(timerSec % 60).padStart(2, '0')}`;
+      const hasFig = !!(slide.figure && String(slide.figure).trim());
+      const quizPicked = state.slideQuizPicked && state.slideQuizPicked[idx];
+
+      const classifyStepStyle = (stepText, si) => {
+        const isCurrent = (si === curStep - 1);
+        const isHint = /^gợi ý|^nhận dạng|^phân tích|^mẹo/i.test(stepText);
+        const isFinal = /^chốt|^lưu ý|^kết luận|^bẫy|^đáp án/i.test(stepText) || (si === totalSteps - 1 && totalSteps >= 3);
+        const baseCls = isCurrent
+          ? 'tme-slide-step-active ring-2 ring-amber-400/90 shadow-lg'
+          : 'tme-slide-step-past';
+        if (isHint) {
+          return {
+            tag: 'Gợi ý tư duy',
+            cls: `${baseCls} ${isLightSlide ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-amber-950/45 border-amber-500/60 text-amber-100'}`
+          };
+        }
+        if (isFinal) {
+          return {
+            tag: 'Chốt trọng tâm',
+            cls: `${baseCls} ${isLightSlide ? 'bg-emerald-50 border-emerald-300 text-emerald-950' : 'bg-emerald-950/45 border-emerald-500/60 text-emerald-100'}`
+          };
+        }
+        return {
+          tag: `Nhịp ${si + 1}`,
+          cls: `${baseCls} ${isLightSlide ? 'bg-white border-slate-200 text-slate-900' : 'bg-slate-900/75 border-sky-500/40 text-slate-100'}`
+        };
+      };
+
+      const wbBgClass = wbBg === 'chalk'
+        ? 'bg-[#0f2922] text-white'
+        : (wbBg === 'grid' ? 'bg-white text-slate-900 tme-wb-grid' : (wbBg === 'oxy' ? 'bg-white text-slate-900 tme-wb-oxy' : 'bg-white text-slate-900'));
 
       return `
-        <div class="fixed inset-0 z-50 ${isLightSlide ? 'bg-slate-100 text-slate-900' : 'bg-slate-950 text-white'} flex flex-col">
-          <div class="px-3 sm:px-4 py-2.5 ${isLightSlide ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800'} border-b flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <button id="btnExitSlides" type="button" class="px-3 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 hover:bg-slate-200 text-slate-800' : 'bg-slate-800 hover:bg-slate-700 text-white'} text-xs font-bold flex items-center gap-1">
+        <div class="fixed inset-0 z-50 ${isLightSlide ? 'bg-[#f8fafc] text-slate-900' : 'bg-[#07142e] text-white'} flex flex-col select-none">
+          <!-- Slim Top Progress Hairline + Minimal Corner Info -->
+          <div class="w-full h-1.5 ${isLightSlide ? 'bg-slate-200' : 'bg-slate-800'} overflow-hidden shrink-0">
+            <div class="h-full bg-gradient-to-r from-sky-500 via-brand-600 to-amber-400 transition-all duration-300" style="width:${Math.round(((idx + 1) / Math.max(1, slides.length)) * 100)}%"></div>
+          </div>
+
+          <div class="px-4 sm:px-6 py-2 flex items-center justify-between gap-3 shrink-0 ${isLightSlide ? 'bg-white/90 border-slate-200' : 'bg-[#091b3d]/90 border-white/10'} border-b backdrop-blur">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <button id="btnExitSlides" type="button" class="px-3 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 hover:bg-slate-200 text-slate-800' : 'bg-white/10 hover:bg-white/20 text-white'} text-xs font-extrabold flex items-center gap-1 shrink-0">
                 <i data-lucide="x" class="w-3.5 h-3.5"></i> Thoát
               </button>
-              <span class="text-xs font-extrabold ${isLightSlide ? 'text-indigo-700' : 'text-indigo-300'}">${escapeHtml(info.lesson.title)} — Slide ${idx + 1}/${slides.length}</span>
+              <span class="px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-400/40 text-amber-500 dark:text-amber-300 text-[11px] font-black shrink-0">Slide ${idx + 1}/${slides.length}</span>
+              <span class="text-xs sm:text-sm font-extrabold truncate ${isLightSlide ? 'text-slate-700' : 'text-sky-200'}">${escapeHtml(info.lesson.title)}</span>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button id="btnSlideFullscreen" type="button" class="px-2.5 py-1.5 rounded-lg ${isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-slate-800 text-slate-200'} text-xs font-bold flex items-center gap-1" title="Toàn màn hình">
-                <i data-lucide="maximize" class="w-3.5 h-3.5"></i> Toàn màn hình
-              </button>
-              <button id="btnSlideThemeToggle" type="button" class="px-2.5 py-1.5 rounded-lg ${isLightSlide ? 'bg-slate-800 text-white' : 'bg-white text-slate-900'} text-xs font-bold">${isLightSlide ? 'Nền Tối TV' : 'Nền Sáng Máy chiếu'}</button>
-              <button id="btnSlideToolPen" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 ${state.slideTool === 'pen' ? 'bg-rose-600 text-white' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-slate-800 text-slate-300')}">
-                <i data-lucide="pencil" class="w-3.5 h-3.5"></i> Bút vẽ
-              </button>
-              <div class="flex items-center gap-1 px-1.5 py-1 rounded-lg ${isLightSlide ? 'bg-slate-100' : 'bg-slate-800'}">
-                ${[['#e11d48', 'Đỏ'], ['#2563eb', 'Xanh'], ['#eab308', 'Vàng']].map(([hex, nm]) => `
-                  <button type="button" data-pen-color="${hex}" title="Màu ${nm}" class="js-pen-color w-4 h-4 rounded-full border-2 ${state.slidePenColor === hex ? 'border-white ring-2 ring-indigo-500' : 'border-transparent'}" style="background:${hex}"></button>
-                `).join('')}
-                <input id="inpPenWidth" type="range" min="2" max="8" step="0.5" value="${state.slidePenWidth}" class="w-14 accent-indigo-500 ml-1" title="Độ dày nét bút" />
+
+            <div class="flex items-center gap-2 shrink-0">
+              <!-- Think-Time Countdown Pill -->
+              <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl ${timerSec > 0 && timerSec <= 10 ? 'bg-rose-600 text-white animate-pulse' : (isLightSlide ? 'bg-slate-100 text-slate-800 border border-slate-200' : 'bg-white/10 text-white border border-white/15')} text-xs font-extrabold">
+                <span class="font-mono tabular-nums">${timerText}</span>
+                <button type="button" data-tsec="30" class="js-slide-timer-preset px-1.5 py-0.5 rounded bg-sky-600/80 hover:bg-sky-500 text-white text-[10px]">30s</button>
+                <button type="button" data-tsec="60" class="js-slide-timer-preset px-1.5 py-0.5 rounded bg-sky-600/80 hover:bg-sky-500 text-white text-[10px]">60s</button>
+                <button type="button" data-tsec="120" class="js-slide-timer-preset px-1.5 py-0.5 rounded bg-sky-600/80 hover:bg-sky-500 text-white text-[10px]">2p</button>
+                <button id="btnSlideTimerToggle" type="button" class="px-1.5 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black">${timerRunning ? 'Dừng' : 'Chạy'}</button>
               </div>
-              <button id="btnSlideToolLaser" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 ${state.slideTool === 'laser' ? 'bg-amber-500 text-slate-950' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-slate-800 text-slate-300')}">
-                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Laser
-              </button>
-              <button id="btnSlideClearDraw" type="button" class="px-2.5 py-1.5 rounded-lg ${isLightSlide ? 'bg-slate-200 text-slate-800' : 'bg-slate-800 text-slate-200'} text-xs font-bold">Xóa nét</button>
-              <button id="btnSlideReveal" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">+ Hiện ý tiếp (${shownBullets.length}/${slide.bullets.length})</button>
-              <button id="btnSlidePrev" type="button" class="px-2.5 py-1.5 rounded-lg ${isLightSlide ? 'bg-slate-200 text-slate-800' : 'bg-slate-800 text-white'} text-xs font-bold">← Trước</button>
-              <button id="btnSlideNext" type="button" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Sau →</button>
+              <button id="btnSlideGridToggle" type="button" class="px-2.5 py-1.5 rounded-xl ${showGrid ? 'bg-indigo-600 text-white' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')} text-xs font-extrabold" title="Lưới Slide (G)">Lưới (G)</button>
+              <button id="btnSlideHelpToggle" type="button" class="px-2.5 py-1.5 rounded-xl ${showHelp ? 'bg-indigo-600 text-white' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')} text-xs font-extrabold" title="Phím tắt (?)">Phím tắt</button>
             </div>
           </div>
-          <div id="slideStageWrap" class="flex-1 relative overflow-auto p-5 sm:p-10 flex items-center justify-center ${isLightSlide ? 'bg-slate-100' : 'bg-gradient-to-br from-sapphire-950 via-slate-900 to-sapphire-900'}">
-            <canvas id="slideAnnotCanvas" class="absolute inset-0 w-full h-full touch-none-canvas ${state.slideTool === 'pen' ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'}" style="z-index:20;"></canvas>
-            <div class="max-w-4xl w-full bg-white text-slate-900 rounded-3xl p-6 sm:p-10 shadow-2xl space-y-5 relative z-10 border border-slate-200">
-              <div>
-                <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-600">${escapeHtml(slide.subtitle || 'TechMathEdu Presentation')}</div>
-                <h2 class="text-2xl sm:text-3xl font-black mt-1 text-slate-900">${escapeHtml(slide.title)}</h2>
+
+          <!-- Main 95% Presentation Stage (Optional Split-Screen with Handwritten Whiteboard) -->
+          <div class="relative flex-1 overflow-hidden flex">
+            <!-- Left / Full Slide Stage -->
+            <div id="slideStageWrap" class="relative ${splitWb ? 'w-[56%]' : 'w-full'} h-full overflow-y-auto px-6 sm:px-12 py-6 sm:py-8 flex flex-col justify-start transition-all duration-200">
+              <div class="w-full max-w-6xl mx-auto space-y-5 tme-latex-font">
+                <!-- Slide Title Header (Always Visible at Step 0) -->
+                <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b ${isLightSlide ? 'border-slate-200' : 'border-white/15'}">
+                  <div class="space-y-1">
+                    <div class="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wider ${isLightSlide ? 'text-brand-700' : 'text-amber-300'}">
+                      <span>${slide.kind === 'intro' ? 'Mở đầu bài học' : (slide.kind === 'formula' ? 'Công thức & Định lí trọng tâm' : (slide.kind === 'quiz' ? 'Tương tác nhanh tại lớp' : 'Nội dung bài giảng'))}</span>
+                      <span>—</span>
+                      <span>Nhịp ${curStep}/${totalSteps}</span>
+                    </div>
+                    <h2 class="text-2xl sm:text-4xl font-black tracking-tight leading-snug">${escapeHtml(slide.title)}</h2>
+                    ${slide.subtitle ? `<p class="text-sm sm:text-lg font-medium ${isLightSlide ? 'text-slate-600' : 'text-sky-200/90'}">${escapeHtml(slide.subtitle)}</p>` : ''}
+                  </div>
+                  ${slide.kind === 'formula' ? `
+                    <button id="btnSlideFlashcardToggle" type="button" class="px-3.5 py-2 rounded-xl ${formulaHidden ? 'bg-amber-500 text-slate-950' : 'bg-sky-600 text-white'} text-xs font-extrabold shadow shrink-0">${formulaHidden ? 'Mở công thức (Flashcard)' : 'Che công thức để hỏi HS'}</button>
+                  ` : ''}
+                </div>
+
+                <!-- Step 0 Prompt State (Zero Spoilers Until Teacher Advances!) -->
+                ${curStep === 0 ? `
+                  <div id="slideTapToReveal" class="cursor-pointer mt-6 p-8 sm:p-12 rounded-3xl border-2 border-dashed ${isLightSlide ? 'border-sky-300 bg-sky-50/60 hover:bg-sky-50 text-slate-700' : 'border-sky-400/40 bg-white/5 hover:bg-white/10 text-sky-100'} text-center space-y-3 transition">
+                    <div class="text-lg sm:text-2xl font-black">Đã sẵn sàng mở Nhịp 1/${totalSteps}</div>
+                    <p class="text-sm sm:text-base opacity-80">Bấm <b>Space</b>, mũi tên <b>→</b> hoặc nhấp trực tiếp vào đây để mở từng ý cho học sinh theo dõi</p>
+                  </div>
+                ` : `
+                  <div class="${hasFig && !splitWb ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : 'space-y-4'}">
+                    <div class="${hasFig && !splitWb ? 'lg:col-span-7' : ''} space-y-3.5">
+                      ${slide.steps.slice(0, curStep).map((st, si) => {
+                        const meta = classifyStepStyle(st, si);
+                        const maskFormula = (slide.kind === 'formula' && formulaHidden);
+                        return `
+                          <div class="p-4 sm:p-5 rounded-2xl border-2 ${meta.cls} tme-slide-projector-text">
+                            <div class="text-[11px] font-black uppercase tracking-wider opacity-75 mb-1.5">${meta.tag}</div>
+                            <div class="${maskFormula ? 'blur-md select-none' : ''}">${formatQuestionStemHtml(st)}</div>
+                          </div>
+                        `;
+                      }).join('')}
+
+                      ${(slide.kind === 'quiz' && slide.quiz && slide.quiz.options) ? `
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                          ${['A', 'B', 'C', 'D'].filter(k => slide.quiz.options[k]).map(k => {
+                            const isPicked = quizPicked === k;
+                            const isRight = String(slide.quiz.answer || '').toUpperCase() === k;
+                            const cls = quizPicked
+                              ? (isRight ? 'bg-emerald-600 text-white border-emerald-400' : (isPicked ? 'bg-rose-600 text-white border-rose-400' : (isLightSlide ? 'bg-white border-slate-200 opacity-60' : 'bg-white/5 border-white/10 opacity-60')))
+                              : (isLightSlide ? 'bg-white hover:bg-sky-50 border-slate-300 text-slate-900' : 'bg-white/10 hover:bg-white/20 border-white/20 text-white');
+                            return `<button type="button" data-squiz="${k}" class="js-slide-quiz-opt text-left p-4 rounded-2xl border-2 text-base sm:text-xl font-bold transition ${cls}"><span class="font-black mr-2">${k}.</span> ${formatQuestionStemHtml(slide.quiz.options[k])}</button>`;
+                          }).join('')}
+                        </div>
+                      ` : ''}
+
+                      ${curStep < totalSteps ? `
+                        <button id="slideTapToReveal" type="button" class="w-full py-3 rounded-2xl border border-dashed ${isLightSlide ? 'border-slate-300 text-slate-500 hover:bg-slate-100' : 'border-white/20 text-sky-200/80 hover:bg-white/5'} text-xs sm:text-sm font-extrabold transition">
+                          + Nhấn Space / → hoặc bấm vào đây để mở Nhịp ${curStep + 1}/${totalSteps}
+                        </button>
+                      ` : ''}
+                    </div>
+
+                    ${hasFig ? `
+                      <div class="${!splitWb ? 'lg:col-span-5' : ''} p-4 rounded-2xl ${isLightSlide ? 'bg-white border border-slate-200 shadow-sm' : 'bg-white/95 text-slate-900 shadow-xl'} flex flex-col items-center justify-center">
+                        ${renderFigureBlock(slide.figure, 'Hình minh họa bài giảng')}
+                      </div>
+                    ` : ''}
+                  </div>
+                `}
               </div>
-              <div class="space-y-3 text-base sm:text-lg leading-relaxed">
-                ${shownBullets.map(b => `<div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">${b}</div>`).join('')}
+
+              <!-- Transparent Slide Annotation Canvas -->
+              <canvas id="slideAnnotCanvas" class="absolute inset-0 z-20 ${['pen', 'highlighter', 'eraser'].includes(state.slideTool) ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'}"></canvas>
+            </div>
+
+            <!-- Right Split-Screen Handwritten Whiteboard (44% width when active) -->
+            ${splitWb ? `
+              <div id="slideWhiteboardWrap" class="relative w-[44%] h-full border-l-2 ${isLightSlide ? 'border-slate-300' : 'border-sky-400/40'} ${wbBgClass} flex flex-col shrink-0">
+                <div class="px-3 py-2 bg-slate-900/90 text-white flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold z-30">
+                  <span>Bảng phụ viết tay trực tiếp</span>
+                  <div class="flex items-center gap-1">
+                    ${[['white', 'Trắng'], ['chalk', 'Bảng đen'], ['grid', 'Ô ly'], ['oxy', 'Hệ trục Oxy']].map(([bgK, bgL]) => `
+                      <button type="button" data-wbbg="${bgK}" class="js-wb-bg px-2 py-0.5 rounded-lg ${wbBg === bgK ? 'bg-amber-400 text-slate-950 font-black' : 'bg-white/15 hover:bg-white/25 text-white'}">${bgL}</button>
+                    `).join('')}
+                  </div>
+                </div>
+                <div class="relative flex-1 w-full h-full">
+                  <canvas id="slideWhiteboardCanvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
+                </div>
               </div>
-              ${slide.figure ? `<div class="pt-2">${slide.figure}</div>` : ''}
+            ` : ''}
+
+            <!-- Blackout / Instant Focus Screen Overlay (B key) -->
+            ${isBlackout ? `
+              <div id="slideBlackoutOverlay" class="absolute inset-0 z-40 bg-[#050d1f] flex flex-col items-center justify-center text-center p-8 cursor-pointer">
+                <div class="text-amber-400 text-xs font-black uppercase tracking-widest mb-2">TECHMATH EDU — CHẾ ĐỘ TẬP TRUNG NGHE GIẢNG</div>
+                <div class="text-2xl sm:text-4xl font-black text-white mb-3">${escapeHtml(slide.title)}</div>
+                <div class="text-sm text-sky-200/80">Bấm phím <b>B</b> hoặc nhấp chuột vào màn hình để quay lại bài trình chiếu</div>
+              </div>
+            ` : ''}
+
+            <!-- Slide Overview Grid Modal (G key) -->
+            ${showGrid ? `
+              <div class="absolute inset-0 z-40 bg-slate-950/90 backdrop-blur-md p-6 sm:p-10 overflow-y-auto">
+                <div class="max-w-6xl mx-auto space-y-5">
+                  <div class="flex items-center justify-between">
+                    <h3 class="text-lg sm:text-xl font-black text-white">Bản đồ Toàn bộ Slide — ${escapeHtml(info.lesson.title)} (${slides.length} slide)</h3>
+                    <button id="btnCloseSlideGrid" type="button" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold">Đóng lưới (G)</button>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    ${slides.map((sl, sIdx) => `
+                      <button type="button" data-jump-slide="${sIdx}" class="js-jump-slide text-left p-4 rounded-2xl border-2 transition ${sIdx === idx ? 'bg-brand-700 border-amber-400 text-white shadow-xl' : 'bg-slate-900 border-slate-700 hover:border-sky-400 text-slate-200'}">
+                        <div class="text-[11px] font-black uppercase text-amber-300 mb-1">Slide ${sIdx + 1} — ${sl.steps.length} nhịp</div>
+                        <div class="text-sm font-extrabold line-clamp-2">${escapeHtml(sl.title)}</div>
+                        ${sl.subtitle ? `<div class="text-xs opacity-75 mt-1 line-clamp-1">${escapeHtml(sl.subtitle)}</div>` : ''}
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- Keyboard Shortcuts Modal (? key) -->
+            ${showHelp ? `
+              <div class="absolute inset-0 z-40 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+                <div class="max-w-lg w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-2xl border border-slate-300 dark:border-slate-700 p-6 shadow-2xl space-y-4">
+                  <div class="flex items-center justify-between">
+                    <h3 class="font-black text-base">Phím tắt Trình chiếu Giáo viên</h3>
+                    <button id="btnCloseSlideHelp" type="button" class="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-xs font-extrabold">Đóng</button>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">Space</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">→</kbd> Mở nhịp tiếp</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">←</kbd> Lùi 1 nhịp / Slide trước</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">W</kbd> Chia đôi Bảng viết tay</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">P</kbd> Bút vẽ / <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">H</kbd> Dạ quang</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">L</kbd> Đèn Laser / <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">E</kbd> Cục tẩy</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">Ctrl+Z</kbd> Hoàn tác nét vẽ</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">B</kbd> Rèm tập trung (Đen)</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">T</kbd> Đồng hồ suy nghĩ 60s</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">G</kbd> Lưới toàn bộ Slide</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">F</kbd> Toàn màn hình / <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">Esc</kbd> Thoát</div>
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Sleek Floating Bottom Teacher Dock -->
+          <div class="tme-slide-dock px-3 sm:px-5 py-2.5 ${isLightSlide ? 'bg-white/95 border-slate-200' : 'bg-[#091b3d]/95 border-white/10'} border-t flex flex-wrap items-center justify-between gap-2 shrink-0 z-30">
+            <!-- Left: Step Reveal & Slide Navigation -->
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="btnSlidePrev" type="button" class="px-2.5 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 hover:bg-slate-200 text-slate-800' : 'bg-white/10 hover:bg-white/20 text-white'} text-xs font-extrabold">← Lùi</button>
+              <button id="btnSlideStepReset" type="button" class="px-2.5 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-white/10 hover:bg-white/20 text-slate-200'} text-xs font-bold" title="Ẩn về Bước 0">Ẩn (0)</button>
+              <button id="btnSlideReveal" type="button" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow">Mở nhịp tiếp (${curStep}/${totalSteps})</button>
+              <button id="btnSlideRevealAll" type="button" class="px-2.5 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-white/10 hover:bg-white/20 text-slate-200'} text-xs font-bold">Hiện hết</button>
+              <button id="btnSlideNext" type="button" class="px-2.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-extrabold">Slide kế →</button>
+            </div>
+
+            <!-- Middle: Drawing, Highlighter, Laser, Undo, Split Whiteboard -->
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="btnSlideSplitWb" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold ${splitWb ? 'bg-emerald-600 text-white shadow' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')}" title="Chia đôi Bảng viết tay (W)">Bảng viết (W)</button>
+              <button id="btnSlideToolPen" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${state.slideTool === 'pen' ? 'bg-rose-600 text-white' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')}">Bút (P)</button>
+              <button id="btnSlideToolHighlight" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${state.slideTool === 'highlighter' ? 'bg-amber-500 text-slate-950' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')}">Dạ quang (H)</button>
+              <button id="btnSlideToolLaser" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${state.slideTool === 'laser' ? 'bg-red-600 text-white' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')}">Laser (L)</button>
+              <button id="btnSlideToolEraser" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${state.slideTool === 'eraser' ? 'bg-indigo-600 text-white' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')}">Tẩy (E)</button>
+              <div class="flex items-center gap-1 px-1.5 py-1 rounded-xl ${isLightSlide ? 'bg-slate-100' : 'bg-white/10'}">
+                ${[['#e11d48', 'Đỏ'], ['#2563eb', 'Xanh'], ['#eab308', 'Vàng'], ['#f8fafc', 'Trắng']].map(([hex, nm]) => `
+                  <button type="button" data-pen-color="${hex}" title="Màu ${nm}" class="js-pen-color w-4 h-4 rounded-full border-2 ${state.slidePenColor === hex ? 'border-amber-400 scale-110' : 'border-slate-400/50'}" style="background:${hex}"></button>
+                `).join('')}
+                <input id="inpPenWidth" type="range" min="2" max="10" step="0.5" value="${state.slidePenWidth || 3.5}" class="w-12 accent-sky-500 ml-1" title="Độ dày nét bút" />
+              </div>
+              <button id="btnSlideUndo" type="button" class="px-2 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200'} text-xs font-bold" title="Hoàn tác (Ctrl+Z)">Hoàn tác</button>
+              <button id="btnSlideClearDraw" type="button" class="px-2 py-1.5 rounded-xl ${isLightSlide ? 'bg-rose-50 text-rose-700' : 'bg-rose-950/60 text-rose-300'} text-xs font-bold">Xóa nét</button>
+              <button id="btnSlideExportPng" type="button" class="px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold">Lưu bảng (.png)</button>
+            </div>
+
+            <!-- Right: Blackout, Theme, Fullscreen -->
+            <div class="flex items-center gap-1.5">
+              <button id="btnSlideBlackout" type="button" class="px-2.5 py-1.5 rounded-xl ${isBlackout ? 'bg-amber-400 text-slate-950' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')} text-xs font-bold" title="Rèm đen (B)">Rèm (B)</button>
+              <button id="btnSlideThemeToggle" type="button" class="px-2.5 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-800 text-white' : 'bg-white text-slate-900'} text-xs font-extrabold">${isLightSlide ? 'Nền Tối TV' : 'Nền Sáng'}</button>
+              <button id="btnSlideFullscreen" type="button" class="px-2.5 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200'} text-xs font-extrabold">Full (F)</button>
             </div>
           </div>
         </div>
       `;
-    }
-
-    function isQuestionCorrect(q, userAns) {
-      if (q.type === 'mcq') return userAns === q.answer;
-      if (q.type === 'short') return normalizeShortAnswer(userAns) === normalizeShortAnswer(q.answer);
-      if (q.type === 'tf') {
-        const map = userAns || {};
-        return (q.subItems || []).every(s => map[s.key] === s.answer);
-      }
-      return false;
-    }
-
-    function isQuestionAnswered(q, userAns) {
-      if (q.type === 'mcq') return !!userAns;
-      if (q.type === 'short') return String(userAns || '').trim() !== '';
-      if (q.type === 'tf') return userAns && Object.keys(userAns).length > 0;
-      return false;
     }
 
     function renderPracticeView() {
@@ -4897,7 +5101,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         p3: bd.p3,
         score: es.score,
         rank,
-        status: cheated ? `Vi phạm quy chế (Rời tab: ${es.tabSwitches || 1})` : ((es.tabSwitches || es.fsExits) ? `Hoàn thành (Rời tab: ${es.tabSwitches || 0}, Thoát FS: ${es.fsExits || 0})` : 'Hoàn thành'),
+        status: cheated ? `Vi phạm quy chế (${(Array.isArray(es.cheatLogs) && es.cheatLogs.length) ? es.cheatLogs.map(c => c.type).slice(0,3).join(', ') : 'Rời tab: ' + (es.tabSwitches || 1)})` : ((es.tabSwitches || es.fsExits) ? `Hoàn thành (Rời tab: ${es.tabSwitches || 0}, Thoát FS: ${es.fsExits || 0})` : 'Hoàn thành'),
+        cheatLogs: Array.isArray(es.cheatLogs) ? es.cheatLogs.slice(0, 20) : [],
+        cheatSummary: (Array.isArray(es.cheatLogs) && es.cheatLogs.length) ? es.cheatLogs.map(c => `[${c.time}] ${c.type}`).join('; ') : 'Không vi phạm',
         weakTopicsText: diagnostic.weakTopicsText,
         wrongSummaryText: diagnostic.wrongSummaryText,
         teacherComment: diagnostic.teacherComment,
@@ -5366,16 +5572,15 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 <input id="chkExamHonor" type="checkbox" ${es.honorChecked ? 'checked' : ''} class="mt-0.5 w-4 h-4 rounded accent-amber-600" />
                 <span class="text-xs font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">${getEffectiveAntiCheatMode() === 'STRICT' ? 'Tôi cam kết tự làm bài trung thực, mở toàn màn hình, không chuyển tab trình duyệt và hiểu rằng hệ thống STRICT sẽ tự động chấm 0,00 điểm nếu phát hiện rời khỏi phòng thi' : getEffectiveAntiCheatMode() === 'WARN_LIMIT' ? `Khuyến cáo: Hệ thống sẽ tự động mở Toàn màn hình khi vào thi. Vui lòng không chuyển tab trình duyệt (vượt quá ${Number(state.settings.maxTabWarnings) || 3} lần cảnh báo hệ thống sẽ tự động khóa bài).` : 'Tôi cam kết tự làm bài trung thực và duy trì chế độ Toàn màn hình trong suốt thời gian làm bài.'}</span>
               </label>
-              <div class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-500/80 space-y-2.5">
+              <div class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex items-center gap-2 text-rose-700 dark:text-rose-300 font-black text-xs sm:text-sm uppercase">
-                    <span class="w-2.5 h-2.5 rounded-full bg-rose-600 tme-rec-dot inline-block"></span>
-                    HỆ THỐNG GIÁM SÁT GHI HÌNH &amp; CHỐNG CHỤP ẢNH AI ĐANG BẬT
+                  <div class="text-rose-700 dark:text-rose-300 font-black text-xs sm:text-sm uppercase">
+                    QUY CHẾ PHÒNG THI TRỰC TUYẾN &amp; CHỐNG GIAN LẬN AI
                   </div>
-                  <button id="btnTestProctorVoice" type="button" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm">Nghe loa thông báo giám thị</button>
+                  <button id="btnTestProctorVoice" type="button" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm">Nghe loa thông báo quy chế</button>
                 </div>
                 <p class="text-xs font-semibold text-rose-900 dark:text-rose-200 leading-relaxed">
-                  <b>Khuyến cáo bắt buộc:</b> Khi bấm <b>Bắt đầu làm bài</b>, hệ thống sẽ tự động phát loa thông báo quy chế, kích hoạt ghi hình giám sát và đóng dấu watermark định danh thí sinh. <b>Nghiêm cấm dùng điện thoại chụp hình đề thi, chụp màn hình, sao chép nội dung hay dùng AI giải hộ — mọi hành vi vi phạm sẽ bị lập biên bản và tính 0 ĐIỂM NGAY LẬP TỨC!</b>
+                  <b>Khuyến cáo quan trọng:</b> Khi bấm <b>Bắt đầu làm bài</b>, hệ thống sẽ phát loa thông báo quy chế và bật chế độ giám sát chống rời tab, chống sao chép và chống chụp màn hình. <b>Nghiêm cấm dùng điện thoại chụp hình đề thi hay nhờ AI giải hộ — mọi hành vi vi phạm sẽ bị ghi nhận biên bản và tính 0 ĐIỂM NGAY LẬP TỨC!</b>
                 </p>
               </div>
               <div class="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 space-y-3">
@@ -5553,7 +5758,6 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
             <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-0.5">
                   ${[['normal', 'A'], ['lg', 'A+'], ['xl', 'A++']].map(([fKey, fLbl]) => `<button type="button" data-exam-font="${fKey}" class="js-exam-font-btn px-2 py-1 rounded-lg text-[11px] font-extrabold ${(es.fontSize || 'normal') === fKey ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'}">${fLbl}</button>`).join('')}
                 </div>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-black shadow-sm"><span class="w-2 h-2 rounded-full bg-white tme-rec-dot inline-block"></span> REC Ghi hình</span>
                 <button id="btnReplayProctorVoice" type="button" class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 text-xs font-extrabold">Loa cảnh báo</button>
                 <button id="btnToggleLatexFont" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border ${state.settings.latexFontSync !== false ? 'bg-brand-700 text-white border-brand-700' : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">${state.settings.latexFontSync !== false ? 'Font đồng bộ LaTeX' : 'Font Sans hiện đại'}</button>
                 <button id="btnToggleOmrPanel" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border ${es.hideOmr ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">${es.hideOmr ? 'Hiện bảng OMR' : 'Mở rộng 100%'}</button>
@@ -6383,19 +6587,32 @@ function renderAdminView() {
       const curQ = qs[qIdx];
 
       return `
-        <div class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
+        <div class="bg-gradient-to-r from-sapphire-950 via-sapphire-900 to-sapphire-800 text-white border-b border-sapphire-700/80 sticky top-0 z-30 shadow-md">
           <div class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <button id="btnBackHub" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold flex items-center gap-1">
-                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Về Cổng Học Sinh
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div class="flex items-center gap-2 pr-2 border-r border-white/20">
+                <svg viewBox="0 0 64 64" class="w-8 h-8 shrink-0" fill="none">
+                  <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#1d4ed8" stroke="#fbbf24" stroke-width="3"/>
+                  <path d="M20 43 L32 18 L44 43" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M18 35 Q32 23 46 35" stroke="#fbbf24" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+                </svg>
+                <div class="leading-tight">
+                  <div class="text-xs font-black tracking-wide text-white">TECHMATH EDU — CỔNG GIÁO VIÊN</div>
+                  <div class="text-[10px] font-semibold text-sky-200">Quản trị Đề thi, Ngân hàng ex.sty &amp; Ma trận Công văn 7991</div>
+                </div>
+              </div>
+              <button id="btnBackHub" type="button" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-extrabold flex items-center gap-1 transition">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Về Giao diện Học sinh
               </button>
-              <span class="px-2.5 py-1 rounded-lg ${state.adminRole === 'owner' ? 'bg-amber-500 text-slate-950' : 'bg-teal-600 text-white'} text-xs font-black">${state.adminRole === 'owner' ? 'ADMIN CHÍNH' : 'CỘNG TÁC VIÊN'}: ${escapeHtml(state.adminUserName || 'Giáo viên')}</span>
+              <span class="px-2.5 py-1 rounded-lg ${state.adminRole === 'owner' ? 'bg-amber-400 text-slate-950' : 'bg-teal-500 text-white'} text-xs font-black">${state.adminRole === 'owner' ? 'ADMIN CHÍNH' : 'CỘNG TÁC VIÊN'}: ${escapeHtml(state.adminUserName || 'Giáo viên')}</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button id="btnExportTex" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">Xuất LaTeX (.tex)</button>
               <button id="btnExportWordAdmin" type="button" class="px-3 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold">Xuất Word (.doc)</button>
               <button id="btnExportExcelAdmin" type="button" class="px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold">Xuất Excel 3 Sheet</button>
               <button id="btnExportStandaloneHtml" type="button" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">Xuất HTML độc lập lên GitHub</button>
+              <button id="btnGlobalFullscreen" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold">Toàn màn hình</button>
+              <button id="btnToggleDark" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold">${state.settings.darkMode ? 'Sáng' : 'Tối'}</button>
               <button id="btnLogoutAdmin" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-xs font-extrabold transition">Khóa Quản Trị</button>
             </div>
           </div>
@@ -6950,59 +7167,250 @@ function renderAdminView() {
       }
     }
 
+    let __tmeSlideTimerInterval = null;
+    const __tmeSlideStrokes = {}; // key: `${lessonRef}::${slideIdx}::${layer}` -> array of stroke objects
+    const __tmeSlideRedo = {};
+
+    function getSlideLayerKey(layer) {
+      return `${state.activeLessonRef || 'default'}::${state.slideIdx || 0}::${layer}`;
+    }
+
+    function advanceSlideStepOrNext() {
+      const info = findLessonByRef(state.activeLessonRef);
+      if (!info) return;
+      const slides = buildPedagogicalSlidesForLesson(info);
+      const slide = slides[state.slideIdx || 0];
+      if (!slide) return;
+      if ((state.slideRevealStep || 0) < slide.steps.length) {
+        state.slideRevealStep = (state.slideRevealStep || 0) + 1;
+        renderApp();
+      } else if ((state.slideIdx || 0) < slides.length - 1) {
+        state.slideIdx = (state.slideIdx || 0) + 1;
+        state.slideRevealStep = 0;
+        renderApp();
+      }
+    }
+
+    function stepBackOrPrevSlide() {
+      if ((state.slideRevealStep || 0) > 0) {
+        state.slideRevealStep = state.slideRevealStep - 1;
+        renderApp();
+      } else if ((state.slideIdx || 0) > 0) {
+        state.slideIdx = state.slideIdx - 1;
+        state.slideRevealStep = 0;
+        renderApp();
+      }
+    }
+
     function nextSlide() {
       const info = findLessonByRef(state.activeLessonRef);
       if (!info) return;
-      if (state.slideIdx < (info.lesson.slides || []).length - 1) { state.slideIdx++; state.slideRevealStep = 1; renderApp(); }
+      const slides = buildPedagogicalSlidesForLesson(info);
+      if ((state.slideIdx || 0) < slides.length - 1) {
+        state.slideIdx = (state.slideIdx || 0) + 1;
+        state.slideRevealStep = 0;
+        renderApp();
+      }
     }
+
     function prevSlide() {
-      if (state.slideIdx > 0) { state.slideIdx--; state.slideRevealStep = 1; renderApp(); }
+      if ((state.slideIdx || 0) > 0) {
+        state.slideIdx = (state.slideIdx || 0) - 1;
+        state.slideRevealStep = 0;
+        renderApp();
+      }
+    }
+
+    function toggleSlideThinkTimer(presetSeconds = null) {
+      if (presetSeconds !== null) {
+        state.slideTimerSec = presetSeconds;
+        state.slideTimerRunning = true;
+      } else {
+        if (!state.slideTimerSec) state.slideTimerSec = 60;
+        state.slideTimerRunning = !state.slideTimerRunning;
+      }
+      clearInterval(__tmeSlideTimerInterval);
+      if (state.slideTimerRunning) {
+        __tmeSlideTimerInterval = setInterval(() => {
+          if (state.activeView !== 'slides' || !state.slideTimerRunning) {
+            clearInterval(__tmeSlideTimerInterval);
+            return;
+          }
+          state.slideTimerSec = Math.max(0, (state.slideTimerSec || 0) - 1);
+          if (state.slideTimerSec === 0) {
+            state.slideTimerRunning = false;
+            clearInterval(__tmeSlideTimerInterval);
+            if (typeof playSecurityChime === 'function') playSecurityChime(false);
+            showToast('Hết thời gian suy nghĩ! Mời học sinh trình bày ý tưởng.', 'info');
+          }
+          renderApp();
+        }, 1000);
+      }
+      renderApp();
+    }
+
+    function redrawStrokeCanvas(cv, layerKey) {
+      if (!cv) return;
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      const strokes = __tmeSlideStrokes[layerKey] || [];
+      strokes.forEach(st => {
+        if (!st.pts || st.pts.length < 2) return;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (st.tool === 'eraser') {
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.lineWidth = Math.max(16, st.width * 3.5);
+          ctx.strokeStyle = 'rgba(0,0,0,1)';
+        } else if (st.tool === 'highlighter') {
+          ctx.globalAlpha = 0.32;
+          ctx.lineWidth = Math.max(14, st.width * 3.8);
+          ctx.strokeStyle = st.color;
+        } else {
+          ctx.globalAlpha = 1;
+          ctx.lineWidth = st.width;
+          ctx.strokeStyle = st.color;
+        }
+        ctx.beginPath();
+        ctx.moveTo(st.pts[0].x, st.pts[0].y);
+        for (let i = 1; i < st.pts.length - 1; i++) {
+          const xc = (st.pts[i].x + st.pts[i + 1].x) / 2;
+          const yc = (st.pts[i].y + st.pts[i + 1].y) / 2;
+          ctx.quadraticCurveTo(st.pts[i].x, st.pts[i].y, xc, yc);
+        }
+        const last = st.pts[st.pts.length - 1];
+        ctx.lineTo(last.x, last.y);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    function bindSingleDrawingCanvas(cv, container, layerName, alwaysAllowDraw) {
+      if (!cv || !container) return;
+      cv.width = Math.max(300, container.clientWidth);
+      cv.height = Math.max(300, container.clientHeight);
+      const layerKey = getSlideLayerKey(layerName);
+      if (!__tmeSlideStrokes[layerKey]) __tmeSlideStrokes[layerKey] = [];
+      redrawStrokeCanvas(cv, layerKey);
+
+      let drawing = false;
+      let curStroke = null;
+      const getPt = (e) => {
+        const r = cv.getBoundingClientRect();
+        const pt = e.touches ? e.touches[0] : e;
+        return { x: pt.clientX - r.left, y: pt.clientY - r.top };
+      };
+      const activeDrawTool = () => {
+        if (['pen', 'highlighter', 'eraser'].includes(state.slideTool)) return state.slideTool;
+        return alwaysAllowDraw ? 'pen' : 'none';
+      };
+
+      cv.onmousedown = cv.ontouchstart = (e) => {
+        const t = activeDrawTool();
+        if (t === 'none') return;
+        if (e.cancelable) e.preventDefault();
+        drawing = true;
+        const p = getPt(e);
+        curStroke = { tool: t, color: state.slidePenColor || '#e11d48', width: Number(state.slidePenWidth || 3.5), pts: [p, { x: p.x + 0.2, y: p.y + 0.2 }] };
+        __tmeSlideStrokes[layerKey].push(curStroke);
+        __tmeSlideRedo[layerKey] = [];
+        redrawStrokeCanvas(cv, layerKey);
+      };
+      cv.onmousemove = cv.ontouchmove = (e) => {
+        if (!drawing || !curStroke) return;
+        if (e.cancelable) e.preventDefault();
+        curStroke.pts.push(getPt(e));
+        redrawStrokeCanvas(cv, layerKey);
+      };
+      cv.onmouseup = cv.ontouchend = cv.onmouseleave = () => { drawing = false; curStroke = null; };
     }
 
     function bindSlideAnnotationCanvas() {
       const cv = document.getElementById('slideAnnotCanvas');
       const wrap = document.getElementById('slideStageWrap');
       const laser = document.getElementById('laserDot');
-      if (!cv || !wrap) return;
-      cv.width = wrap.clientWidth; cv.height = wrap.clientHeight;
-      const ctx = cv.getContext('2d');
-      let drawing = false;
-      const getPt = (e) => {
-        const r = cv.getBoundingClientRect();
-        const pt = e.touches ? e.touches[0] : e;
-        return { x: pt.clientX - r.left, y: pt.clientY - r.top };
+      bindSingleDrawingCanvas(cv, wrap, 'slide', false);
+
+      const wbCv = document.getElementById('slideWhiteboardCanvas');
+      const wbWrap = wbCv ? wbCv.parentElement : null;
+      if (wbCv && wbWrap) bindSingleDrawingCanvas(wbCv, wbWrap, 'whiteboard', true);
+
+      if (wrap && laser) {
+        wrap.onmousemove = (e) => {
+          if (state.slideTool === 'laser') {
+            laser.style.display = 'block';
+            laser.style.left = e.clientX + 'px';
+            laser.style.top = e.clientY + 'px';
+          } else {
+            laser.style.display = 'none';
+          }
+        };
+      }
+
+      const btnClear = document.getElementById('btnSlideClearDraw');
+      if (btnClear) btnClear.onclick = () => {
+        __tmeSlideStrokes[getSlideLayerKey('slide')] = [];
+        __tmeSlideStrokes[getSlideLayerKey('whiteboard')] = [];
+        redrawStrokeCanvas(cv, getSlideLayerKey('slide'));
+        redrawStrokeCanvas(wbCv, getSlideLayerKey('whiteboard'));
       };
-      cv.onmousedown = cv.ontouchstart = (e) => {
-        if (state.slideTool !== 'pen') return;
-        if (e.cancelable) e.preventDefault();
-        drawing = true;
-        const p = getPt(e);
-        ctx.beginPath(); ctx.moveTo(p.x, p.y);
-      };
-      cv.onmousemove = cv.ontouchmove = (e) => {
-        if (!drawing || state.slideTool !== 'pen') return;
-        if (e.cancelable) e.preventDefault();
-        const p = getPt(e);
-        ctx.strokeStyle = state.slidePenColor;
-        ctx.lineWidth = Number(state.slidePenWidth || 3.5);
-        ctx.lineCap = 'round';
-        ctx.lineTo(p.x, p.y); ctx.stroke();
-      };
-      cv.onmouseup = cv.ontouchend = () => { drawing = false; };
-      wrap.onmousemove = (e) => {
-        if (state.slideTool === 'laser') {
-          laser.style.display = 'block'; laser.style.left = e.clientX + 'px'; laser.style.top = e.clientY + 'px';
-        } else {
-          laser.style.display = 'none';
+      const btnUndo = document.getElementById('btnSlideUndo');
+      if (btnUndo) btnUndo.onclick = () => {
+        const kWb = getSlideLayerKey('whiteboard');
+        const kSl = getSlideLayerKey('slide');
+        const targetK = (state.slideSplitWb && (__tmeSlideStrokes[kWb] || []).length) ? kWb : kSl;
+        if ((__tmeSlideStrokes[targetK] || []).length) {
+          const popped = __tmeSlideStrokes[targetK].pop();
+          if (!__tmeSlideRedo[targetK]) __tmeSlideRedo[targetK] = [];
+          __tmeSlideRedo[targetK].push(popped);
+          redrawStrokeCanvas(cv, kSl);
+          redrawStrokeCanvas(wbCv, kWb);
         }
       };
-      const btnClear = document.getElementById('btnSlideClearDraw');
-      if (btnClear) btnClear.onclick = () => ctx.clearRect(0, 0, cv.width, cv.height);
+      const btnPng = document.getElementById('btnSlideExportPng');
+      if (btnPng) btnPng.onclick = () => {
+        const targetCv = (state.slideSplitWb && wbCv) ? wbCv : cv;
+        if (!targetCv) return;
+        const out = document.createElement('canvas');
+        out.width = targetCv.width; out.height = targetCv.height;
+        const octx = out.getContext('2d');
+        octx.fillStyle = (state.slideSplitWb && state.slideWbBg === 'chalk') ? '#0f2922' : '#ffffff';
+        octx.fillRect(0, 0, out.width, out.height);
+        octx.drawImage(targetCv, 0, 0);
+        const a = document.createElement('a');
+        a.href = out.toDataURL('image/png');
+        a.download = `TechMathEdu-BangGiang-Slide${(state.slideIdx || 0) + 1}.png`;
+        a.click();
+        showToast('Đã lưu ảnh bảng giảng (.png) thành công!', 'success');
+      };
     }
 
-    // =========================================================================
-    // 12. MAIN RENDER & EVENT BINDING
-    // =========================================================================
+    // Teacher Presentation Keyboard Shortcuts (active only in slides view)
+    document.addEventListener('keydown', (e) => {
+      if (state.activeView !== 'slides') return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target && e.target.tagName) || '')) return;
+      const k = e.key;
+      if (k === ' ' || k === 'ArrowRight') { e.preventDefault(); advanceSlideStepOrNext(); }
+      else if (k === 'ArrowLeft') { e.preventDefault(); stepBackOrPrevSlide(); }
+      else if (k === 'Escape') { clearInterval(__tmeSlideTimerInterval); exitFullscreenSafe(); state.activeView = 'hub'; renderApp(); }
+      else if (k === 'w' || k === 'W') { state.slideSplitWb = !state.slideSplitWb; renderApp(); }
+      else if (k === 'p' || k === 'P') { state.slideTool = state.slideTool === 'pen' ? 'none' : 'pen'; renderApp(); }
+      else if (k === 'h' || k === 'H') { state.slideTool = state.slideTool === 'highlighter' ? 'none' : 'highlighter'; renderApp(); }
+      else if (k === 'l' || k === 'L') { state.slideTool = state.slideTool === 'laser' ? 'none' : 'laser'; renderApp(); }
+      else if (k === 'e' || k === 'E') { state.slideTool = state.slideTool === 'eraser' ? 'none' : 'eraser'; renderApp(); }
+      else if (k === 'b' || k === 'B') { state.slideBlackout = !state.slideBlackout; renderApp(); }
+      else if (k === 'g' || k === 'G') { state.slideShowGrid = !state.slideShowGrid; renderApp(); }
+      else if (k === 't' || k === 'T') { toggleSlideThinkTimer(state.slideTimerSec ? null : 60); }
+      else if (k === 'f' || k === 'F') { toggleGlobalFullscreen(); }
+      else if (k === '?') { state.slideShowHelp = !state.slideShowHelp; renderApp(); }
+      else if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) {
+        e.preventDefault();
+        const u = document.getElementById('btnSlideUndo');
+        if (u) u.click();
+      }
+    });
+
     function renderApp() {
       const root = document.getElementById('appRoot');
       let content = '';
@@ -7016,7 +7424,7 @@ function renderAdminView() {
         else if (state.activeView === 'exam') body = renderExamView();
         else if (state.activeView === 'matrix_public') body = renderPublicMatrixView();
         else if (state.activeView === 'admin') body = renderAdminView();
-        content = renderTopHero() + body + `
+        content = (state.activeView === 'admin' ? '' : renderTopHero()) + body + `
           <footer class="py-5 text-center text-xs text-slate-400 border-t border-slate-200/70 dark:border-slate-800/80 mt-auto">
             TechMath Edu — Toán học và Giáo dục số — Triết lý T.E.C.H.M — www.techmathedu.com — Zalo: 0789 36 39 36
           </footer>
@@ -7042,13 +7450,6 @@ function renderAdminView() {
 
       const btnFsGlobal = document.getElementById('btnGlobalFullscreen');
       if (btnFsGlobal) btnFsGlobal.addEventListener('click', toggleGlobalFullscreen);
-
-      const btnOpenMatPub = document.getElementById('btnOpenMatrixPublic');
-      if (btnOpenMatPub) btnOpenMatPub.addEventListener('click', () => {
-        state.activeView = 'matrix_public';
-        renderApp();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
 
       document.querySelectorAll('.js-pm-tab').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -7258,7 +7659,7 @@ function renderAdminView() {
           state.customPracticeLesson = null;
           state.activeLessonRef = { gradeKey: btn.dataset.grade, chapterId: btn.dataset.ch, lessonId: btn.dataset.lesson };
           state.activeView = btn.dataset.mode;
-          state.slideIdx = 0; state.slideRevealStep = 1;
+          state.slideIdx = 0; state.slideRevealStep = 0;
           state.practiceState = { answers: {}, checked: {}, wrongOnly: false };
           if (btn.dataset.mode === 'exam') startExamForLesson(state.activeLessonRef);
           renderApp();
@@ -7268,7 +7669,7 @@ function renderAdminView() {
       document.querySelectorAll('.js-switch-mode').forEach(btn => {
         btn.addEventListener('click', () => {
           state.activeView = btn.dataset.switchMode;
-          state.slideIdx = 0; state.slideRevealStep = 1;
+          state.slideIdx = 0; state.slideRevealStep = 0;
           if (state.activeView === 'exam') startExamForLesson(state.activeLessonRef);
           renderApp();
         });
@@ -7292,31 +7693,82 @@ function renderAdminView() {
 
       if (state.activeView === 'slides') {
         bindSlideAnnotationCanvas();
-        document.getElementById('btnExitSlides').onclick = () => { exitFullscreenSafe(); state.activeView = 'hub'; renderApp(); };
-        document.getElementById('btnSlidePrev').onclick = prevSlide;
-        document.getElementById('btnSlideNext').onclick = nextSlide;
-        document.getElementById('btnSlideFullscreen').onclick = () => {
-          try {
-            if (!document.fullscreenElement) document.documentElement.requestFullscreen();
-            else document.exitFullscreen();
-          } catch (e) {}
-        };
-        document.getElementById('btnSlideThemeToggle').onclick = () => {
-          state.slideTheme = state.slideTheme === 'dark' ? 'light' : 'dark';
+        const bExit = document.getElementById('btnExitSlides');
+        if (bExit) bExit.onclick = () => { clearInterval(__tmeSlideTimerInterval); state.slideTimerRunning = false; exitFullscreenSafe(); state.activeView = 'hub'; renderApp(); };
+        const bPrev = document.getElementById('btnSlidePrev');
+        if (bPrev) bPrev.onclick = stepBackOrPrevSlide;
+        const bNext = document.getElementById('btnSlideNext');
+        if (bNext) bNext.onclick = nextSlide;
+        const bFs = document.getElementById('btnSlideFullscreen');
+        if (bFs) bFs.onclick = toggleGlobalFullscreen;
+        const bTheme = document.getElementById('btnSlideThemeToggle');
+        if (bTheme) bTheme.onclick = () => { state.slideTheme = state.slideTheme === 'dark' ? 'light' : 'dark'; renderApp(); };
+        const bReveal = document.getElementById('btnSlideReveal');
+        if (bReveal) bReveal.onclick = advanceSlideStepOrNext;
+        const bTap = document.getElementById('slideTapToReveal');
+        if (bTap) bTap.onclick = advanceSlideStepOrNext;
+        const bReset0 = document.getElementById('btnSlideStepReset');
+        if (bReset0) bReset0.onclick = () => { state.slideRevealStep = 0; renderApp(); };
+        const bAll = document.getElementById('btnSlideRevealAll');
+        if (bAll) bAll.onclick = () => {
+          const info = findLessonByRef(state.activeLessonRef);
+          const slides = info ? buildPedagogicalSlidesForLesson(info) : [];
+          const sl = slides[state.slideIdx || 0];
+          state.slideRevealStep = sl ? sl.steps.length : 1;
           renderApp();
         };
+        const bSplit = document.getElementById('btnSlideSplitWb');
+        if (bSplit) bSplit.onclick = () => { state.slideSplitWb = !state.slideSplitWb; renderApp(); };
+        const bPen = document.getElementById('btnSlideToolPen');
+        if (bPen) bPen.onclick = () => { state.slideTool = state.slideTool === 'pen' ? 'none' : 'pen'; renderApp(); };
+        const bHi = document.getElementById('btnSlideToolHighlight');
+        if (bHi) bHi.onclick = () => { state.slideTool = state.slideTool === 'highlighter' ? 'none' : 'highlighter'; renderApp(); };
+        const bLas = document.getElementById('btnSlideToolLaser');
+        if (bLas) bLas.onclick = () => { state.slideTool = state.slideTool === 'laser' ? 'none' : 'laser'; renderApp(); };
+        const bEra = document.getElementById('btnSlideToolEraser');
+        if (bEra) bEra.onclick = () => { state.slideTool = state.slideTool === 'eraser' ? 'none' : 'eraser'; renderApp(); };
+        const bBlk = document.getElementById('btnSlideBlackout');
+        if (bBlk) bBlk.onclick = () => { state.slideBlackout = !state.slideBlackout; renderApp(); };
+        const blkOv = document.getElementById('slideBlackoutOverlay');
+        if (blkOv) blkOv.onclick = () => { state.slideBlackout = false; renderApp(); };
+        const bGrid = document.getElementById('btnSlideGridToggle');
+        if (bGrid) bGrid.onclick = () => { state.slideShowGrid = !state.slideShowGrid; renderApp(); };
+        const bGridC = document.getElementById('btnCloseSlideGrid');
+        if (bGridC) bGridC.onclick = () => { state.slideShowGrid = false; renderApp(); };
+        const bHelp = document.getElementById('btnSlideHelpToggle');
+        if (bHelp) bHelp.onclick = () => { state.slideShowHelp = !state.slideShowHelp; renderApp(); };
+        const bHelpC = document.getElementById('btnCloseSlideHelp');
+        if (bHelpC) bHelpC.onclick = () => { state.slideShowHelp = false; renderApp(); };
+        const bFlash = document.getElementById('btnSlideFlashcardToggle');
+        if (bFlash) bFlash.onclick = () => { state.slideFormulaHidden = !state.slideFormulaHidden; renderApp(); };
+        const bTimT = document.getElementById('btnSlideTimerToggle');
+        if (bTimT) bTimT.onclick = () => toggleSlideThinkTimer(null);
+        document.querySelectorAll('.js-slide-timer-preset').forEach(b => {
+          b.addEventListener('click', () => toggleSlideThinkTimer(Number(b.dataset.tsec)));
+        });
+        document.querySelectorAll('.js-wb-bg').forEach(b => {
+          b.addEventListener('click', () => { state.slideWbBg = b.dataset.wbbg; renderApp(); });
+        });
+        document.querySelectorAll('.js-jump-slide').forEach(b => {
+          b.addEventListener('click', () => {
+            state.slideIdx = Number(b.dataset.jumpSlide) || 0;
+            state.slideRevealStep = 0;
+            state.slideShowGrid = false;
+            renderApp();
+          });
+        });
+        document.querySelectorAll('.js-slide-quiz-opt').forEach(b => {
+          b.addEventListener('click', () => {
+            if (!state.slideQuizPicked) state.slideQuizPicked = {};
+            state.slideQuizPicked[state.slideIdx || 0] = b.dataset.squiz;
+            renderApp();
+          });
+        });
         document.querySelectorAll('.js-pen-color').forEach(b => {
-          b.addEventListener('click', () => { state.slidePenColor = b.dataset.penColor; state.slideTool = 'pen'; renderApp(); });
+          b.addEventListener('click', () => { state.slidePenColor = b.dataset.penColor; if (state.slideTool === 'none' || state.slideTool === 'eraser') state.slideTool = 'pen'; renderApp(); });
         });
         const inpW = document.getElementById('inpPenWidth');
         if (inpW) inpW.addEventListener('input', (e) => { state.slidePenWidth = Number(e.target.value); });
-        document.getElementById('btnSlideReveal').onclick = () => {
-          const info = findLessonByRef(state.activeLessonRef);
-          const slide = info && info.lesson.slides[state.slideIdx];
-          if (slide && state.slideRevealStep < slide.bullets.length) { state.slideRevealStep++; renderApp(); }
-        };
-        document.getElementById('btnSlideToolPen').onclick = () => { state.slideTool = state.slideTool === 'pen' ? 'none' : 'pen'; renderApp(); };
-        document.getElementById('btnSlideToolLaser').onclick = () => { state.slideTool = state.slideTool === 'laser' ? 'none' : 'laser'; renderApp(); };
       }
 
       document.querySelectorAll('.js-pick-mcq').forEach(btn => {

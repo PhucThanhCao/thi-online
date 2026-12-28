@@ -2313,47 +2313,112 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
     function formatQuestionStemHtml(rawText, hasImage) {
       let s = String(rawText || '');
       if (!s) return '';
-      // If already has a real HTML table and no broken markdown separator pipes, return as-is
-      const hasMdSep = /\|\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|/.test(s);
-      if (!hasMdSep) return s;
 
-      // Case A: Multi-line Markdown table blocks
-      s = s.replace(/(?:^|\n)((?:\|[^\n]+\|\s*(?:\n|$)){2,})/g, (full, block) => {
-        const rawLines = block.trim().split(/\n+/).map(l => l.trim()).filter(Boolean);
-        const sepIdx = rawLines.findIndex(l => /^\|(?:\s*:?-{2,}:?\s*\|)+$/.test(l));
-        if (sepIdx < 1) return full;
-        const isBbt = hasImage && /(f'|y'|g'|f\(x\)|y\s*\||\\infty|biến thiên)/i.test(block);
-        if (isBbt) return '';
-        const rows = rawLines.filter((_, idx) => idx !== sepIdx).map(line =>
-          line.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
-        );
-        return '\n' + buildHtmlTableFromRows(rows) + '\n';
-      });
-
-      // Case B: Single-line collapsed Markdown tables (e.g. "| A | B | | :---: | :---: | | 1 | 2 |")
-      const singleLineRegex = /(\|[^|\n]+(?:\|[^|\n]+)+\|\s*\|(?:\s*:?-{2,}:?\s*\|)+\s*(?:\|[^|\n]*(?:\|[^|\n]*)+\|\s*)+)/g;
-      s = s.replace(singleLineRegex, (match) => {
-        const isBbt = hasImage && /(f'|y'|g'|f\(x\)|\\infty)/i.test(match);
-        if (isBbt) return '';
-        // Split rows at "| |" boundaries (with optional whitespace)
-        const normalized = match.trim().replace(/\|\s+\|/g, '|\n|').replace(/\|\|/g, '|\n|');
-        const rawLines = normalized.split('\n').map(l => l.trim()).filter(l => l.startsWith('|') && l.endsWith('|'));
-        const sepIdx = rawLines.findIndex(l => /^\|(?:\s*:?-{2,}:?\s*\|)+$/.test(l));
-        if (sepIdx < 1) return match;
-        const headerCells = rawLines[sepIdx - 1].replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
-        const numCols = headerCells.length;
-        // Reconstruct body rows safely (even if some cells were empty causing extra splits)
-        const bodyRaw = rawLines.slice(sepIdx + 1);
-        const rows = [headerCells];
-        bodyRaw.forEach(line => {
-          const cells = line.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
-          if (cells.length >= 2 && cells.some(Boolean)) {
-            rows.push(cells.slice(0, Math.max(numCols, cells.length)));
+      const sepRegex = /\|\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|/;
+      const splitPipeCells = (rowStr) => {
+        const inner = rowStr.trim().replace(/^\|/, '').replace(/\|$/, '');
+        const cells = [];
+        let cur = '';
+        let inMath = false;
+        for (let i = 0; i < inner.length; i++) {
+          const ch = inner[i];
+          if (ch === '$' && (i === 0 || inner[i - 1] !== '\\')) inMath = !inMath;
+          if (!inMath && ch === '|') {
+            cells.push(cur.trim());
+            cur = '';
+          } else {
+            cur += ch;
           }
-        });
-        if (rows.length < 2) return match;
-        return buildHtmlTableFromRows(rows);
-      });
+        }
+        cells.push(cur.trim());
+        return cells;
+      };
+
+      let guard = 0;
+      while (sepRegex.test(s) && guard < 8) {
+        guard++;
+        const sepMatch = sepRegex.exec(s);
+        if (!sepMatch) break;
+        const sepStart = sepMatch.index;
+        const sepEnd = sepStart + sepMatch[0].length;
+        const sepCols = sepMatch[0].replace(/^\|/, '').replace(/\|$/, '').split('|').length;
+
+        // 1. Find header row start immediately before separator
+        let hEnd = sepStart;
+        while (hEnd > 0 && /\s/.test(s[hEnd - 1])) hEnd--;
+        if (hEnd <= 0 || s[hEnd - 1] !== '|') break;
+
+        let pipesFound = 0;
+        let hStart = hEnd - 1;
+        let inMathBack = false;
+        for (let i = hEnd - 1; i >= 0; i--) {
+          if (s[i] === '$' && (i === 0 || s[i - 1] !== '\\')) inMathBack = !inMathBack;
+          if (!inMathBack && s[i] === '|') {
+            pipesFound++;
+            hStart = i;
+            if (pipesFound === sepCols + 1) break;
+          }
+        }
+        if (pipesFound < 2) break;
+        const headerCells = splitPipeCells(s.slice(hStart, hEnd));
+        const colCount = Math.max(sepCols, headerCells.length);
+
+        // 2. Scan forward from sepEnd to find the TRUE end of the entire table (handles uneven column counts & empty | | cells)
+        let pos = sepEnd;
+        let lastValidPipeEnd = sepEnd;
+        let inMathFwd = false;
+        let charsSincePipe = 0;
+        for (let i = sepEnd; i < s.length; i++) {
+          const ch = s[i];
+          if (ch === '$' && (i === 0 || s[i - 1] !== '\\')) inMathFwd = !inMathFwd;
+          if (!inMathFwd && ch === '|') {
+            lastValidPipeEnd = i + 1;
+            charsSincePipe = 0;
+          } else {
+            if (!/\s/.test(ch)) charsSincePipe++;
+            // Stop scanning if we've hit a long prose sentence with no pipes, or another markdown table separator
+            if (!inMathFwd && charsSincePipe > 90) break;
+          }
+        }
+
+        const tableEnd = lastValidPipeEnd;
+        if (tableEnd <= sepEnd) break;
+        const tableBlock = s.slice(hStart, tableEnd);
+        const bodyRawStr = s.slice(sepEnd, tableEnd).trim();
+        const isBbt = /(f'|y'|g'|f\(x\)|\\searrow|\\nearrow|\\xrightarrow|\\infty)/i.test(tableBlock);
+
+        if (hasImage && isBbt) {
+          s = s.slice(0, hStart) + ' ' + s.slice(tableEnd);
+          continue;
+        }
+
+        // 3. Split bodyRawStr into clean rows (works for multi-line OR collapsed single-line with uneven columns!)
+        let rawRowLines = [];
+        if (bodyRawStr.includes('\n')) {
+          rawRowLines = bodyRawStr.split(/\n+/).map(l => l.trim()).filter(l => l.startsWith('|'));
+        } else {
+          // Insert row breaks before explicit row headers like "| $f'(x)$", "| $f(x)$", "| $y'$", "| $y$" or at "| |" after >= colCount cells
+          const marked = bodyRawStr.replace(/\|\s*\|\s*(?=\$?\s*(?:f'\(x\)|f\(x\)|g'\(x\)|g\(x\)|y'|y\b|Số\s|Tần\s|Giá\s|Nhóm\s|Khoảng\s))/gi, '|\n| ');
+          const chunks = marked.split('\n').map(l => l.trim()).filter(Boolean);
+          chunks.forEach(chunk => {
+            const cells = splitPipeCells(chunk);
+            if (cells.length <= colCount + 2) {
+              rawRowLines.push('| ' + cells.join(' | ') + ' |');
+            } else {
+              // Chunk still has multiple rows: slice by colCount
+              for (let k = 0; k < cells.length; k += colCount) {
+                const slice = cells.slice(k, k + colCount);
+                if (slice.some(Boolean)) rawRowLines.push('| ' + slice.join(' | ') + ' |');
+              }
+            }
+          });
+        }
+
+        const bodyRows = rawRowLines.map(splitPipeCells).filter(r => r.some(Boolean));
+        if (!bodyRows.length) break;
+        const replacement = buildHtmlTableFromRows([headerCells, ...bodyRows]);
+        s = s.slice(0, hStart) + replacement + s.slice(tableEnd);
+      }
 
       return s.replace(/\s{2,}/g, ' ').trim();
     }

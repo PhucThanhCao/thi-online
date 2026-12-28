@@ -523,7 +523,7 @@
           MEM_STORE[key] = parsed;
           return parsed;
         }
-      } catch (e) {}
+      } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
       return (key in MEM_STORE) ? MEM_STORE[key] : fallback;
     }
 
@@ -818,8 +818,10 @@
     }
 
     async function discoverActiveGeminiModels(apiKey) {
+      const ctrl = new AbortController();
+      const tOut = setTimeout(() => ctrl.abort(), 8000);
       try {
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, { signal: ctrl.signal });
         if (!resp.ok) return [];
         const data = await resp.json().catch(() => ({}));
         const list = Array.isArray(data.models) ? data.models : [];
@@ -835,6 +837,8 @@
           .slice(0, 4);
       } catch (e) {
         return [];
+      } finally {
+        clearTimeout(tOut);
       }
     }
 
@@ -845,10 +849,13 @@
       const errors = [];
 
       for (const modelName of modelNames) {
+        const ctrl = new AbortController();
+        const tOut = setTimeout(() => ctrl.abort(), 45000);
         try {
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: ctrl.signal,
             body: JSON.stringify({
               contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: 'application/pdf', data: base64Pdf } }] }],
               generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
@@ -867,14 +874,17 @@
             throw new Error(`${modelName}: ${msg}`);
           }
           const parts = data?.candidates?.[0]?.content?.parts || [];
-          const rawJson = parts.map(p => p.text || '').join('').trim();
+          const answerParts = parts.filter(p => !p.thought && typeof p.text === 'string');
+          const rawJson = (answerParts.length ? answerParts : parts).map(p => p.text || '').join('').trim();
           if (!rawJson) throw new Error(data?.error?.message || `${modelName}: Không nhận được dữ liệu`);
           return safeParseGeminiJson(rawJson);
         } catch (err) {
           if (/API_KEY_INVALID|API key not valid|không hợp lệ/i.test(err.message)) {
             throw err;
           }
-          errors.push(err.message);
+          errors.push(err.name === 'AbortError' ? `${modelName}: Quá thời gian 45 giây` : err.message);
+        } finally {
+          clearTimeout(tOut);
         }
       }
       throw new Error(errors[0] || 'Không kết nối được Gemini API');
@@ -891,7 +901,9 @@
       const modelNames = Array.from(new Set(seedModels));
       const errors = [];
 
+      const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
       const invokeModel = async (modelName, useThinking) => {
+        if (onProgress) onProgress(`Đang phân tích sâu bằng ${modelName}...`);
         const genCfg = { responseMimeType: 'application/json', temperature: deepAnalysis ? 0.1 : 0.05 };
         if (useThinking) {
           if (/gemini-(4-neon|helium|4-hydrogen)/i.test(modelName)) {
@@ -902,16 +914,23 @@
             genCfg.thinkingConfig = { thinkingBudget: /pro/i.test(modelName) ? 16384 : 8192 };
           }
         }
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Img } }] }],
-            generationConfig: genCfg
-          })
-        });
-        const data = await resp.json().catch(() => ({}));
-        return { resp, data };
+        const ctrl = new AbortController();
+        const tOut = setTimeout(() => ctrl.abort(), 35000);
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Img } }] }],
+              generationConfig: genCfg
+            })
+          });
+          const data = await resp.json().catch(() => ({}));
+          return { resp, data };
+        } finally {
+          clearTimeout(tOut);
+        }
       };
 
       for (const modelName of modelNames) {
@@ -991,7 +1010,7 @@
             let hits = 0;
             words.forEach(w => { if (txt.includes(w.toLowerCase())) hits++; });
             if (hits > bestHits) { bestHits = hits; bestPage = p; }
-          } catch (e) {}
+          } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
         }
         if (bestPage > 0 && bestHits >= Math.min(4, Math.ceil(words.length * 0.5))) {
           return bestPage;
@@ -2076,7 +2095,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       try {
         const boot = JSON.parse(bootEl ? bootEl.textContent : '{}');
         if (boot && boot.portalData && boot.portalData.grades) return ensureMockExamsSeed(boot.portalData);
-      } catch (e) {}
+      } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
       return ensureMockExamsSeed(safeGet(STORAGE_KEYS.PORTAL_DATA, DEFAULT_PORTAL_DATA));
     }
 
@@ -2162,7 +2181,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         if (boot && boot.settings) {
           state.settings = Object.assign({}, state.settings, boot.settings, { geminiApiKey: state.settings.geminiApiKey || '' });
         }
-      } catch (e) {}
+      } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
       if (state.settings.darkMode) document.documentElement.classList.add('dark');
       document.documentElement.style.setProperty('--tme-font-size', (state.settings.fontSize || 15) + 'px');
     })();
@@ -2503,11 +2522,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           const p = el.requestFullscreen();
           if (p && typeof p.catch === 'function') p.catch(() => {});
         }
-      } catch (e) {}
+      } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
     }
 
     function exitFullscreenSafe() {
-      try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (e) {}
+      try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
     }
 
     function buildHtmlTableFromRows(rows) {
@@ -2787,9 +2806,23 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
     let __tmeProgTimer = null;
     let __tmeProgStartTs = 0;
     let __tmeProgHideTimer = null;
+    let __tmeProgWatchdog = null;
+
+    function resetTmeProgressWatchdog() {
+      clearTimeout(__tmeProgWatchdog);
+      __tmeProgWatchdog = setTimeout(() => {
+        const hud = document.getElementById('tmeProgressHud');
+        if (!hud || hud.classList.contains('hidden')) return;
+        const clsBtn = document.getElementById('btnCloseProgressHud');
+        if (clsBtn) { clsBtn.classList.remove('hidden'); clsBtn.textContent = 'Hủy & Đóng ngay'; }
+        const det = document.getElementById('tmeProgressDetail');
+        if (det) det.textContent = 'Phản hồi chậm quá 45 giây — bạn có thể bấm Hủy & Đóng ngay';
+      }, 45000);
+    }
 
     function tmeProgressStart(title, stepText = 'Đang khởi tạo...', detailText = '') {
       clearTimeout(__tmeProgHideTimer);
+      clearTimeout(__tmeProgWatchdog);
       clearInterval(__tmeProgTimer);
       __tmeProgStartTs = Date.now();
       const hud = document.getElementById('tmeProgressHud');
@@ -2814,6 +2847,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
     }
 
     function tmeProgressUpdate(pct, stepText, detailText = '', title = null) {
+      if (Number(pct) < 100) resetTmeProgressWatchdog();
       const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
       const bar = document.getElementById('tmeProgressBar');
       const badge = document.getElementById('tmeProgressPctBadge');
@@ -2829,6 +2863,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
     function tmeProgressDone(title, detailText = 'Đã hoàn tất 100%') {
       clearInterval(__tmeProgTimer);
+      clearTimeout(__tmeProgWatchdog);
       const hud = document.getElementById('tmeProgressHud');
       if (!hud) return;
       hud.classList.remove('border-indigo-500/80', 'border-rose-500');
@@ -2845,6 +2880,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
     function tmeProgressError(title, detailText = 'Đã xảy ra lỗi khi xử lý') {
       clearInterval(__tmeProgTimer);
+      clearTimeout(__tmeProgWatchdog);
       const hud = document.getElementById('tmeProgressHud');
       if (!hud) return;
       hud.classList.remove('border-indigo-500/80', 'border-emerald-500');
@@ -3190,10 +3226,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
     }
 
     
-    // === V4 Proctoring Engine: Voice Warning, Security Chime, Webcam, Dynamic Anti-Photo Watermark, Anti-AI-Screenshot Shield ===
+    // === Exam Focus State (Zero Voice, Zero Webcam, Zero Watermark) ===
     let __tmeWebcamStream = null;
-    let __tmeWatermarkInterval = null;
-
+    
     function playSecurityChime() {}
     function savePortalData() { safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData); }
 
@@ -3207,7 +3242,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         state.examState.timerId = null;
       }
       if (state.settings.autoFullscreen !== false) {
-        try { requestFullscreenSafe(); } catch (e) {}
+        try { requestFullscreenSafe(); } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
       }
       state.examState.timerId = setInterval(() => {
         if (!state.examState || state.examState.submitted) return;
@@ -3225,8 +3260,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       renderApp();
     }
 
-    function updateAntiPhotoWatermark() {}
-    function startProctorCamera() {}
+        function startProctorCamera() {}
     function stopProctorCamera() {}
 
     function triggerAntiAiPhotoViolation(typeLabel, detailMsg) {
@@ -4719,6 +4753,14 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         return `<table style="border-collapse:collapse;margin:6pt auto;width:auto;font-size:11.5pt;"><tbody>${trs}</tbody></table>`;
       });
 
+      // 1b. \begin{pmatrix} / \begin{bmatrix}
+      s = s.replace(/\\begin\{(p|b)matrix\}([\s\S]*?)\\end\{(?:p|b)matrix\}/g, (_, kind, body) => {
+        const rows = body.split(/\\\\/).map(r => r.trim()).filter(Boolean);
+        const trs = rows.map(r => '<tr>' + r.split('&').map(c => `<td style="border:none;padding:1pt 5pt;text-align:center;">${convertLatexExprToWordHtml(c.trim())}</td>`).join('') + '</tr>').join('');
+        const bStyle = kind === 'b' ? 'border-left:1.5pt solid #111;border-right:1.5pt solid #111;' : 'border-left:1.5pt solid #111;border-right:1.5pt solid #111;border-radius:6pt;';
+        return `<table style="display:inline-table;vertical-align:middle;border-collapse:collapse;margin:1pt 3pt;width:auto;${bStyle}"><tbody>${trs}</tbody></table>`;
+      });
+
       // 2. \begin{cases} ... \end{cases}
       s = s.replace(/\\begin\{cases\}([\s\S]*?)\\end\{cases\}/g, (_, body) => {
         const rows = body.split(/\\\\/).map(r => r.trim()).filter(Boolean);
@@ -4785,7 +4827,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         [/\\Leftrightarrow\b/g, ' ⇔ '], [/\\Rightarrow\b/g, ' ⇒ '], [/\\leftrightarrow\b/g, ' ↔ '],
         [/\\rightarrow\b|\\to\b/g, ' → '], [/\\leftarrow\b/g, ' ← '], [/\\nearrow\b/g, '↗'], [/\\searrow\b/g, '↘'],
         [/\\leq\b|\\le\b/g, ' ≤ '], [/\\geq\b|\\ge\b/g, ' ≥ '], [/\\neq\b|\\ne\b/g, ' ≠ '], [/\\approx\b/g, ' ≈ '], [/\\equiv\b/g, ' ≡ '],
-        [/\\pm\b/g, ' ± '], [/\\mp\b/g, ' ∓ '], [/\\times\b/g, ' × '], [/\\cdot\b/g, ' · '], [/\\div\b/g, ' ÷ '],
+        [/\\pm\b/g, ' ± '], [/\\mp\b/g, ' ∓ '], [/\\times\b/g, ' × '], [/\\cdot\b/g, ' × '], [/\\div\b/g, ' ÷ '],
         [/\\infty\b/g, '∞'], [/\\notin\b/g, ' ∉ '], [/\\in\b/g, ' ∈ '], [/\\subseteq\b/g, ' ⊆ '], [/\\subset\b/g, ' ⊂ '],
         [/\\cup\b/g, ' ∪ '], [/\\cap\b/g, ' ∩ '], [/\\emptyset\b|\\varnothing\b/g, '∅'], [/\\forall\b/g, '∀'], [/\\exists\b/g, '∃'],
         [/\\perp\b/g, ' ⊥ '], [/\\parallel\b/g, ' ∥ '], [/\\angle\b/g, '∠'], [/\\triangle\b/g, '△'], [/\\circ\b/g, '°'],
@@ -7319,8 +7361,31 @@ function renderAdminView() {
                 ${curQ.image ? `
                   <div class="flex flex-wrap items-center gap-2 pt-1">
                     <input id="inpTikzRefineNote" type="text" value="${escapeHtml(state.tikzRefineNote || '')}" placeholder="Ghi chú chỉnh hình TikZ cho AI (VD: đổi cạnh AC sang nét đứt, sửa nhãn M thành N)..." class="flex-1 min-w-[220px] px-3 py-1.5 rounded-xl border border-violet-300 dark:border-violet-700 bg-white dark:bg-slate-800 text-xs" />
-                    <button id="btnRefineTikzSvg" type="button"
-                    <div class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <button id="btnRefineTikzSvg" type="button" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold">Vẽ lại TikZ theo ghi chú</button>
+                  </div>
+                  ${(() => {
+                    const ms = curQ.mathSpec && curQ.mathSpec.kind === 'graph2d' && curQ.mathSpec.spec ? curQ.mathSpec.spec : null;
+                    if (!ms) return '';
+                    return `
+                    <div id="liveGraphInspector" class="w-full p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 space-y-2">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold text-indigo-800 dark:text-indigo-200">Tinh chỉnh nhanh Đồ thị 2D tức thì (Live Math Spec — 0 gọi AI)</span>
+                        <span class="text-[10px] font-bold text-indigo-600 dark:text-indigo-300">Sửa công thức là SVG + TikZ cập nhật ngay</span>
+                      </div>
+                      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        <label class="col-span-2 flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-600 dark:text-slate-300">Hàm số y = f(x)</span><input id="inpLiveExpr" type="text" value="${escapeHtml(ms.expr || '')}" class="px-2 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 font-mono text-xs" /></label>
+                        <label class="col-span-2 flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-600 dark:text-slate-300">Hàm số thứ 2 y = g(x) (tùy chọn)</span><input id="inpLiveExpr2" type="text" value="${escapeHtml(ms.expr2 || '')}" placeholder="VD: x + 1" class="px-2 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 font-mono text-xs" /></label>
+                        <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-600 dark:text-slate-300">xMin / xMax</span><input id="inpLiveXRange" type="text" value="${escapeHtml((ms.xMin ?? -3) + ', ' + (ms.xMax ?? 3))}" class="px-2 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 font-mono text-xs" /></label>
+                        <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-600 dark:text-slate-300">yMin / yMax</span><input id="inpLiveYRange" type="text" value="${escapeHtml((ms.yMin ?? -3.5) + ', ' + (ms.yMax ?? 3.5))}" class="px-2 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 font-mono text-xs" /></label>
+                        <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-600 dark:text-slate-300">Mốc Ox (xTicks)</span><input id="inpLiveXTicks" type="text" value="${escapeHtml((ms.xTicks || []).join(', '))}" class="px-2 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 font-mono text-xs" /></label>
+                        <label class="flex flex-col gap-0.5"><span class="text-[10px] font-bold text-slate-600 dark:text-slate-300">Mốc Oy (yTicks)</span><input id="inpLiveYTicks" type="text" value="${escapeHtml((ms.yTicks || []).join(', '))}" class="px-2 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 font-mono text-xs" /></label>
+                      </div>
+                      <div class="flex justify-end">
+                        <button id="btnApplyLiveGraphSpec" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">Cập nhật SVG & TikZ ngay</button>
+                      </div>
+                    </div>`;
+                  })()}
+                  <div class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
                       <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100">Kiểm định độ chính xác hình vẽ TikZ (Đối chiếu 1-1 ảnh gốc)</span>
                         <div class="flex flex-wrap items-center gap-1.5">
@@ -7909,14 +7974,22 @@ function renderAdminView() {
       const btnPubExpWord = document.getElementById('btnPublicExportMatrixWord');
       if (btnPubExpWord) btnPubExpWord.addEventListener('click', () => {
         tmeProgressStart('Đang xuất Ma trận 7991 ra Word A4 ngang', 'Dựng bảng 4 tầng đầu bảng & 3 dòng chân bảng...', 'Chuẩn Phụ lục I Công văn 7991');
-        exportMatrix7991ToWord();
-        setTimeout(() => tmeProgressDone('Đã xuất Ma trận Word A4 ngang', 'File .doc sẵn sàng mở trên Microsoft Word'), 500);
+        try {
+          exportMatrix7991ToWord();
+          setTimeout(() => tmeProgressDone('Đã xuất Ma trận Word A4 ngang', 'File .doc sẵn sàng mở trên Microsoft Word'), 450);
+        } catch (err) {
+          tmeProgressError('Lỗi xuất Ma trận Word', err.message || 'Không thể tạo tệp Word');
+        }
       });
       const btnPubExpSpec = document.getElementById('btnPublicExportSpecWord');
       if (btnPubExpSpec) btnPubExpSpec.addEventListener('click', () => {
         tmeProgressStart('Đang xuất Bản Đặc Tả 7991 ra Word', 'Tổng hợp Yêu cầu cần đạt Biết / Hiểu / Vận dụng...', 'Chuẩn Phụ lục II Công văn 7991');
-        exportMatrixSpec7991ToWord();
-        setTimeout(() => tmeProgressDone('Đã xuất Bản Đặc Tả Word', 'File .doc đã tải xuống'), 500);
+        try {
+          exportMatrixSpec7991ToWord();
+          setTimeout(() => tmeProgressDone('Đã xuất Bản Đặc Tả Word', 'File .doc đã tải xuống'), 450);
+        } catch (err) {
+          tmeProgressError('Lỗi xuất Bản Đặc Tả Word', err.message || 'Không thể tạo tệp Word');
+        }
       });
       const btnPubExpExcel = document.getElementById('btnPublicExportMatrixExcel');
       if (btnPubExpExcel) btnPubExpExcel.addEventListener('click', () => exportMatrix7991ToExcel2Sheets());
@@ -8350,7 +8423,7 @@ function renderAdminView() {
             viewMode: state.examState.viewMode || 'full',
             currentQIdx: state.examState.currentQIdx || 0
           }));
-        } catch (_) {}
+        } catch (_) { console.warn("[TechMathEdu]", _ && _.message ? _.message : _); }
       };
 
       document.querySelectorAll('.js-jump-exam-q').forEach(btn => {
@@ -9467,6 +9540,7 @@ function renderAdminView() {
             });
           });
           if (!baseP1.length && !baseP2.length && !baseP3.length) {
+            tmeProgressError('Chưa đủ câu hỏi trong Ngân hàng', 'Vui lòng bổ sung câu hỏi hoặc bật Tự động bù câu');
             showToast('Ngân hàng chưa có câu hỏi phù hợp để sinh đề theo ma trận này', 'warning');
             return;
           }
@@ -9981,12 +10055,14 @@ function renderAdminView() {
         if (statusEl) statusEl.classList.remove('hidden');
         const apiKey = (document.getElementById('inpGeminiKey')?.value || state.settings.geminiApiKey || '').trim();
         if (!apiKey) {
+          tmeProgressError('Thiếu Gemini API Key', 'Vui lòng nhập mã AIzaSy trước khi tách đề');
           if (statusEl) statusEl.textContent = 'Vui lòng nhập Gemini API Key để AI tự tách đề và cắt hình 300 DPI';
           showToast('Cần nhập Gemini API Key', 'warning');
           return false;
         }
         const loaded = pdfBundle || window.__tmePendingPdf || await ensureLoadedPdf(targetObj.key);
         if (!loaded || !loaded.pdfDoc || !loaded.base64) {
+          tmeProgressError('Chưa có tệp PDF nguồn', 'Hãy bấm Chọn File PDF trước khi tách đề');
           if (statusEl) statusEl.textContent = 'Chưa có file PDF nào — hãy bấm Chọn File PDF trước';
           showToast('Vui lòng chọn File PDF trước', 'warning');
           return false;
@@ -10278,7 +10354,7 @@ Chỉ trả về JSON thuần.`;
           try {
             const png = await detectExactFigureForQuestion(loaded, apiKey, qs[i], i, qs[i]?.figure?.page || 0);
             if (png) { setAdminTargetQuestionImage(target, i, png); okCount++; }
-          } catch (err) {}
+          } catch (err) { console.warn("[TechMathEdu]", err && err.message ? err.message : err); }
         }
         safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
         showToast(`Đã cắt chuẩn ${okCount}/${missingIdxs.length} hình 300 DPI theo đúng từng câu!`, 'success');
@@ -10303,8 +10379,302 @@ Chỉ trả về JSON thuần.`;
         } catch (err) { showToast('Lỗi cắt hình: ' + err.message, 'error'); }
       });
 
-      async function vectorizeSingleQuestionToTikzSvg(qObj, idx, loaded, apiKey, refineNote = '') {
-      tmeProgressStart('Gemini Phân tích sâu đang vẽ hình TikZ/SVG 1-1', 'Chế độ Phân tích sâu bản cao nhất (Gemini 4 Carbon / Neon — Deep Thinking) — Đọc ảnh gốc 300 DPI & dựng tọa độ chính xác...', 'Không thêm bớt nhãn gốc');
+      function evalSafeMathExpr(expr, xVal) {
+        if (!expr || typeof expr !== 'string') return NaN;
+        let clean = expr
+          .replace(/[\u2212\u2013\u2014]/g, '-')
+          .replace(/[×·]/g, '*')
+          .replace(/\^/g, '**')
+          .replace(/Math\./g, '')
+          .replace(/X/g, 'x');
+        if (/[^0-9x+\-*/().,\s\w]/.test(clean)) return NaN;
+        if (/(window|document|eval|Function|fetch|import|return|constructor|prototype)/i.test(clean)) return NaN;
+        // Support implicit multiplication: 3x -> 3*x, 2(x+1) -> 2*(x+1), )x -> )*x, )( -> )*(
+        clean = clean
+          .replace(/(\d)\s*(x|\(|sin|cos|tan|abs|sqrt|exp|log|ln|pi)/gi, '$1*$2')
+          .replace(/(x|\))\s*(\()/gi, '$1*$2')
+          .replace(/(\))\s*(x|\d)/gi, '$1*$2');
+        // Replace ** with Math.pow(base, exp) to avoid ES2016 unary-minus SyntaxError (-x**3)
+        let guard = 0;
+        while (clean.includes('**') && guard++ < 20) {
+          const next = clean.replace(/((?:\([^()]*\)|[0-9.]+|[a-zA-Z_][a-zA-Z0-9_]*))\s*\*\*\s*([+\-]?(?:\([^()]*\)|[0-9.]+|[a-zA-Z_][a-zA-Z0-9_]*))/g, 'pow($1,$2)');
+          if (next === clean) break;
+          clean = next;
+        }
+        clean = clean
+          .replace(/\b(sin|cos|tan|abs|sqrt|exp|log|pow|floor|ceil)\b/g, 'Math.$1')
+          .replace(/\bln\b/g, 'Math.log')
+          .replace(/\bpi\b/gi, 'Math.PI')
+          .replace(/\be\b/g, 'Math.E');
+        try {
+          const fn = new Function('x', `"use strict"; return (${clean});`);
+          const v = Number(fn(xVal));
+          return Number.isFinite(v) ? v : NaN;
+        } catch (_) { return NaN; }
+      }
+
+      function renderExactMathGraphSvg(spec) {
+        if (!spec || !spec.expr) return '';
+        const W = 420, H = 280, padL = 36, padR = 32, padT = 26, padB = 26;
+        const xMin = Number.isFinite(Number(spec.xMin)) ? Number(spec.xMin) : -3;
+        const xMax = Number.isFinite(Number(spec.xMax)) ? Number(spec.xMax) : 3;
+        const yMin = Number.isFinite(Number(spec.yMin)) ? Number(spec.yMin) : -3.5;
+        const yMax = Number.isFinite(Number(spec.yMax)) ? Number(spec.yMax) : 3.5;
+        if (xMax <= xMin || yMax <= yMin) return '';
+        const sx = x => padL + ((x - xMin) / (xMax - xMin)) * (W - padL - padR);
+        const sy = y => H - padB - ((y - yMin) / (yMax - yMin)) * (H - padT - padB);
+        const ox = sx(0), oy = sy(0);
+        const asymVs = Array.isArray(spec.asymV) ? spec.asymV.map(Number).filter(Number.isFinite) : [];
+        const asymHs = Array.isArray(spec.asymH) ? spec.asymH.map(Number).filter(Number.isFinite) : [];
+
+        const sampleCurve = (exprStr, strokeColor, strokeWidth) => {
+          const N = 360;
+          const segs = [];
+          let curSeg = [];
+          let prevY = null;
+          for (let i = 0; i <= N; i++) {
+            const x = xMin + (i / N) * (xMax - xMin);
+            const nearAsym = asymVs.some(av => Math.abs(x - av) < (xMax - xMin) / 140);
+            const y = nearAsym ? NaN : evalSafeMathExpr(exprStr, x);
+            const inRange = Number.isFinite(y) && y >= yMin - (yMax - yMin) * 0.25 && y <= yMax + (yMax - yMin) * 0.25;
+            const jump = prevY !== null && Number.isFinite(y) && Math.abs(y - prevY) > (yMax - yMin) * 0.65;
+            if (!inRange || jump) {
+              if (curSeg.length >= 2) segs.push(curSeg);
+              curSeg = [];
+              prevY = null;
+              if (inRange && !nearAsym) { curSeg.push([sx(x), sy(y)]); prevY = y; }
+            } else {
+              curSeg.push([sx(x), sy(y)]);
+              prevY = y;
+            }
+          }
+          if (curSeg.length >= 2) segs.push(curSeg);
+          return segs.map(pts => `<polyline fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}"/>`).join('');
+        };
+
+        const curve1Svg = sampleCurve(spec.expr, '#111827', '2.1');
+        if (!curve1Svg) return '';
+        const curve2Svg = spec.expr2 ? sampleCurve(spec.expr2, '#4f46e5', '1.9') : '';
+
+        // Optional integral shading region between expr and (expr2 || 0) on [x1, x2]
+        let shadeSvg = '';
+        if (spec.shade && Number.isFinite(Number(spec.shade.x1)) && Number.isFinite(Number(spec.shade.x2))) {
+          const a = Math.max(xMin, Math.min(Number(spec.shade.x1), Number(spec.shade.x2)));
+          const b = Math.min(xMax, Math.max(Number(spec.shade.x1), Number(spec.shade.x2)));
+          if (b > a) {
+            const topPts = [], botPts = [];
+            const M = 120;
+            for (let i = 0; i <= M; i++) {
+              const x = a + (i / M) * (b - a);
+              const y1 = evalSafeMathExpr(spec.expr, x);
+              const y2 = spec.expr2 ? evalSafeMathExpr(spec.expr2, x) : 0;
+              if (Number.isFinite(y1) && Number.isFinite(y2)) {
+                topPts.push(`${sx(x).toFixed(1)},${sy(y1).toFixed(1)}`);
+                botPts.unshift(`${sx(x).toFixed(1)},${sy(y2).toFixed(1)}`);
+              }
+            }
+            if (topPts.length >= 2) {
+              shadeSvg = `<polygon points="${topPts.concat(botPts).join(' ')}" fill="url(#tmeHatch)" opacity="0.72" stroke="none"/>`;
+            }
+          }
+        }
+
+        const clipId = 'tmeGClip_' + Math.random().toString(36).slice(2, 7);
+        const asymSvg = [
+          ...asymVs.map(av => `<line x1="${sx(av).toFixed(1)}" y1="${padT}" x2="${sx(av).toFixed(1)}" y2="${H - padB}" stroke="#64748b" stroke-width="1.2" stroke-dasharray="5,4"/>`),
+          ...asymHs.map(ah => `<line x1="${padL}" y1="${sy(ah).toFixed(1)}" x2="${W - padR}" y2="${sy(ah).toFixed(1)}" stroke="#64748b" stroke-width="1.2" stroke-dasharray="5,4"/>`),
+          ...(spec.asymOblique ? (() => {
+            const yL = evalSafeMathExpr(spec.asymOblique, xMin);
+            const yR = evalSafeMathExpr(spec.asymOblique, xMax);
+            if (!Number.isFinite(yL) || !Number.isFinite(yR)) return [];
+            return [`<line x1="${sx(xMin).toFixed(1)}" y1="${sy(yL).toFixed(1)}" x2="${sx(xMax).toFixed(1)}" y2="${sy(yR).toFixed(1)}" stroke="#64748b" stroke-width="1.2" stroke-dasharray="5,4"/>`];
+          })() : [])
+        ].join('');
+
+        const guides = Array.isArray(spec.points) ? spec.points : (Array.isArray(spec.dashedGuides) ? spec.dashedGuides : []);
+        const pointsSvg = guides.map(pt => {
+          const px = Number(pt.x), py = Number(pt.y);
+          if (!Number.isFinite(px) || !Number.isFinite(py)) return '';
+          const gx = sx(px), gy = sy(py);
+          let out = '';
+          if (pt.dashed !== false) {
+            if (Math.abs(px) > 1e-6) out += `<line x1="${gx.toFixed(1)}" y1="${gy.toFixed(1)}" x2="${gx.toFixed(1)}" y2="${oy.toFixed(1)}" stroke="#475569" stroke-width="1" stroke-dasharray="4,3"/>`;
+            if (Math.abs(py) > 1e-6) out += `<line x1="${gx.toFixed(1)}" y1="${gy.toFixed(1)}" x2="${ox.toFixed(1)}" y2="${gy.toFixed(1)}" stroke="#475569" stroke-width="1" stroke-dasharray="4,3"/>`;
+          }
+          if (pt.hollow) {
+            out += `<circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="3.4" fill="#ffffff" stroke="#111827" stroke-width="1.6"/>`;
+          } else if (pt.dot !== false) {
+            out += `<circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="2.8" fill="#111827"/>`;
+          }
+          return out;
+        }).join('');
+
+        const xTicks = Array.isArray(spec.xTicks) ? spec.xTicks : [];
+        const yTicks = Array.isArray(spec.yTicks) ? spec.yTicks : [];
+        const xTicksSvg = xTicks.map(t => {
+          const v = Number(t); if (!Number.isFinite(v) || Math.abs(v) < 1e-6) return '';
+          const tx = sx(v);
+          return `<line x1="${tx.toFixed(1)}" y1="${(oy - 3).toFixed(1)}" x2="${tx.toFixed(1)}" y2="${(oy + 3).toFixed(1)}" stroke="#111827" stroke-width="1.1"/><text x="${tx.toFixed(1)}" y="${(oy + 16).toFixed(1)}" text-anchor="middle" font-family="'Times New Roman',serif" font-size="13" fill="#111827">${escapeHtml(String(t))}</text>`;
+        }).join('');
+        const yTicksSvg = yTicks.map(t => {
+          const v = Number(t); if (!Number.isFinite(v) || Math.abs(v) < 1e-6) return '';
+          const ty = sy(v);
+          return `<line x1="${(ox - 3).toFixed(1)}" y1="${ty.toFixed(1)}" x2="${(ox + 3).toFixed(1)}" y2="${ty.toFixed(1)}" stroke="#111827" stroke-width="1.1"/><text x="${(ox - 8).toFixed(1)}" y="${(ty + 4).toFixed(1)}" text-anchor="end" font-family="'Times New Roman',serif" font-size="13" fill="#111827">${escapeHtml(String(t))}</text>`;
+        }).join('');
+
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="max-width:100%;height:auto;display:block;margin:0 auto;background:#ffffff;">
+  <defs>
+    <clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}"/></clipPath>
+    <pattern id="tmeHatch" width="7" height="7" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+      <rect width="7" height="7" fill="#e0e7ff" fill-opacity="0.55"/>
+      <line x1="0" y1="0" x2="0" y2="7" stroke="#6366f1" stroke-width="1.3"/>
+    </pattern>
+  </defs>
+  <line x1="${padL}" y1="${oy.toFixed(1)}" x2="${W - padR + 8}" y2="${oy.toFixed(1)}" stroke="#111827" stroke-width="1.4"/>
+  <polygon points="${W - padR + 12},${oy.toFixed(1)} ${W - padR + 4},${(oy - 3.5).toFixed(1)} ${W - padR + 4},${(oy + 3.5).toFixed(1)}" fill="#111827"/>
+  <line x1="${ox.toFixed(1)}" y1="${H - padB}" x2="${ox.toFixed(1)}" y2="${padT - 8}" stroke="#111827" stroke-width="1.4"/>
+  <polygon points="${ox.toFixed(1)},${padT - 12} ${(ox - 3.5).toFixed(1)},${padT - 4} ${(ox + 3.5).toFixed(1)},${padT - 4}" fill="#111827"/>
+  <text x="${W - padR + 6}" y="${(oy + 16).toFixed(1)}" font-family="'Times New Roman',serif" font-style="italic" font-size="14" fill="#111827">${escapeHtml(spec.xLabel || 'x')}</text>
+  <text x="${(ox + 9).toFixed(1)}" y="${padT - 2}" font-family="'Times New Roman',serif" font-style="italic" font-size="14" fill="#111827">${escapeHtml(spec.yLabel || 'y')}</text>
+  <text x="${(ox - 12).toFixed(1)}" y="${(oy + 15).toFixed(1)}" font-family="'Times New Roman',serif" font-style="italic" font-size="13" fill="#111827">${escapeHtml(spec.originLabel || 'O')}</text>
+  <g clip-path="url(#${clipId})">${shadeSvg}${asymSvg}${pointsSvg}${curve1Svg}${curve2Svg}</g>
+  ${xTicksSvg}${yTicksSvg}
+</svg>`;
+      }
+
+      function buildExactMathGraphTikz(spec) {
+        if (!spec || !spec.expr) return '';
+        const xMin = Number(spec.xMin ?? -3), xMax = Number(spec.xMax ?? 3);
+        const yMin = Number(spec.yMin ?? -3.5), yMax = Number(spec.yMax ?? 3.5);
+        const tikzExpr = String(spec.expr).replace(/\*\*/g, '^');
+        const xTicks = (spec.xTicks || []).join(',');
+        const yTicks = (spec.yTicks || []).join(',');
+        const pts = (spec.points || []).map(pt => `  \\draw[dashed] (${pt.x},0) -- (${pt.x},${pt.y}) -- (0,${pt.y});\n  \\fill (${pt.x},${pt.y}) circle (1.6pt);`).join('\n');
+        const curve2 = spec.expr2 ? `\n  \\addplot[domain=${xMin}:${xMax},samples=200,thick,blue] {${String(spec.expr2).replace(/\*\*/g, '^')}};` : '';
+        return `\\begin{tikzpicture}\n\\begin{axis}[\n  axis lines=middle,\n  xlabel={$x$}, ylabel={$y$},\n  xmin=${xMin}, xmax=${xMax}, ymin=${yMin}, ymax=${yMax},\n  xtick={${xTicks}}, ytick={${yTicks}},\n  samples=200, smooth, thick\n]\n  \\addplot[domain=${xMin}:${xMax}] {${tikzExpr}};${curve2}\n${pts}\n\\end{axis}\n\\end{tikzpicture}`;
+      }
+
+      function renderExactVariationTableSvg(spec) {
+        if (!spec || !Array.isArray(spec.xRow) || spec.xRow.length < 2) return '';
+        const cols = spec.xRow.length;
+        const colW = Math.max(54, Math.min(82, Math.floor(420 / cols)));
+        const leftW = 54, W = leftW + cols * colW + 16, H = 176;
+        const r1 = 36, r2 = 74, r3 = 166;
+        const cx = i => leftW + (i + 0.5) * colW;
+        const yPrime = Array.isArray(spec.yPrimeRow) ? spec.yPrimeRow : [];
+        const yVals = Array.isArray(spec.yRow) ? spec.yRow : [];
+        const yPos = Array.isArray(spec.yPos) ? spec.yPos : yVals.map((_, i) => (i % 2 === 0 ? 'top' : 'bottom'));
+        const fmt = s => escapeHtml(String(s || '').replace(/\infty/g, '∞').replace(/-inf/gi, '-∞').replace(/\+inf/gi, '+∞'));
+
+        let xCells = '', ypCells = '', yCells = '', arrows = '';
+        for (let i = 0; i < cols; i++) {
+          xCells += `<text x="${cx(i).toFixed(1)}" y="24" text-anchor="middle" font-family="'Times New Roman',serif" font-size="13" fill="#111827">${fmt(spec.xRow[i])}</text>`;
+          const yp = String(yPrime[i] || '');
+          if (yp === '||') {
+            ypCells += `<line x1="${(cx(i)-2.5).toFixed(1)}" y1="${r1}" x2="${(cx(i)-2.5).toFixed(1)}" y2="${r3}" stroke="#111827" stroke-width="1.2"/><line x1="${(cx(i)+2.5).toFixed(1)}" y1="${r1}" x2="${(cx(i)+2.5).toFixed(1)}" y2="${r3}" stroke="#111827" stroke-width="1.2"/>`;
+          } else {
+            ypCells += `<text x="${cx(i).toFixed(1)}" y="60" text-anchor="middle" font-family="'Times New Roman',serif" font-size="14" fill="#111827">${fmt(yp)}</text>`;
+          }
+          const yy = yPos[i] === 'top' ? (r2 + 22) : (yPos[i] === 'mid' ? ((r2 + r3) / 2 + 4) : (r3 - 10));
+          if (yVals[i] && yVals[i] !== '||') {
+            yCells += `<text x="${cx(i).toFixed(1)}" y="${yy.toFixed(1)}" text-anchor="middle" font-family="'Times New Roman',serif" font-size="13" fill="#111827">${fmt(yVals[i])}</text>`;
+          }
+          if (i < cols - 1 && yVals[i] && yVals[i + 1] && yVals[i] !== '||' && yVals[i + 1] !== '||') {
+            const y1 = yPos[i] === 'top' ? (r2 + 26) : (r3 - 16);
+            const y2 = yPos[i + 1] === 'top' ? (r2 + 26) : (r3 - 16);
+            if (Math.abs(y2 - y1) > 4) {
+              arrows += `<line x1="${(cx(i)+14).toFixed(1)}" y1="${y1.toFixed(1)}" x2="${(cx(i+1)-14).toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#111827" stroke-width="1.3" marker-end="url(#tmeVarArr)"/>`;
+            }
+          }
+        }
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="max-width:100%;height:auto;display:block;margin:0 auto;background:#ffffff;">
+  <defs><marker id="tmeVarArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#111827"/></marker></defs>
+  <rect x="4" y="4" width="${W - 8}" height="${r3 - 4}" fill="none" stroke="#111827" stroke-width="1.3"/>
+  <line x1="4" y1="${r1}" x2="${W - 4}" y2="${r1}" stroke="#111827" stroke-width="1.1"/>
+  <line x1="4" y1="${r2}" x2="${W - 4}" y2="${r2}" stroke="#111827" stroke-width="1.1"/>
+  <line x1="${leftW}" y1="4" x2="${leftW}" y2="${r3}" stroke="#111827" stroke-width="1.1"/>
+  <text x="${(leftW/2).toFixed(1)}" y="24" text-anchor="middle" font-family="'Times New Roman',serif" font-style="italic" font-size="14" fill="#111827">x</text>
+  <text x="${(leftW/2).toFixed(1)}" y="60" text-anchor="middle" font-family="'Times New Roman',serif" font-style="italic" font-size="14" fill="#111827">y'</text>
+  <text x="${(leftW/2).toFixed(1)}" y="124" text-anchor="middle" font-family="'Times New Roman',serif" font-style="italic" font-size="14" fill="#111827">y</text>
+  ${xCells}${ypCells}${yCells}${arrows}
+</svg>`;
+      }
+
+      function buildExactVariationTableTikz(spec) {
+        if (!spec || !Array.isArray(spec.xRow)) return '';
+        return `\\begin{tikzpicture}\n\\tkzTabInit[lgt=1.2,espcl=1.8]{$x$/0.8,$y'$/0.8,$y$/1.6}{${spec.xRow.map(s => `$${s}$`).join(',')}}\n\\tkzTabLine{${(spec.yPrimeRow || []).join(',')}}\n\\end{tikzpicture}`;
+      }
+
+      function renderExactGeometryProjSvg(spec) {
+        if (!spec || !spec.vertices || typeof spec.vertices !== 'object') return '';
+        const entries = Object.entries(spec.vertices).filter(([, p]) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)));
+        if (entries.length < 3) return '';
+        const xs = entries.map(([, p]) => Number(p.x)), ys = entries.map(([, p]) => Number(p.y));
+        const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+        const spanX = Math.max(1e-3, maxX - minX), spanY = Math.max(1e-3, maxY - minY);
+        const W = 380, H = 260, pad = 34;
+        const scale = Math.min((W - 2 * pad) / spanX, (H - 2 * pad) / spanY);
+        const cx = x => pad + ((x - minX) * scale) + ((W - 2 * pad - spanX * scale) / 2);
+        const cy = y => H - pad - ((y - minY) * scale) - ((H - 2 * pad - spanY * scale) / 2);
+        const ptMap = {};
+        entries.forEach(([k, p]) => { ptMap[k] = [cx(Number(p.x)), cy(Number(p.y)), p]; });
+
+        const drawEdges = (arr, dashed) => (Array.isArray(arr) ? arr : []).map(e => {
+          const [a, b] = Array.isArray(e) ? e : String(e).split('-');
+          if (!ptMap[a] || !ptMap[b]) return '';
+          return `<line x1="${ptMap[a][0].toFixed(1)}" y1="${ptMap[a][1].toFixed(1)}" x2="${ptMap[b][0].toFixed(1)}" y2="${ptMap[b][1].toFixed(1)}" stroke="#111827" stroke-width="${dashed ? '1.3' : '1.7'}" ${dashed ? 'stroke-dasharray="5,4"' : ''}/>`;
+        }).join('');
+
+        const labelsSvg = entries.map(([k, p]) => {
+          const [px, py] = ptMap[k];
+          const dx = Number(p.dx ?? 0), dy = Number(p.dy ?? -10);
+          return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.2" fill="#111827"/><text x="${(px + dx).toFixed(1)}" y="${(py + dy).toFixed(1)}" text-anchor="middle" font-family="'Times New Roman',serif" font-size="14" fill="#111827">${escapeHtml(k)}</text>`;
+        }).join('');
+
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="max-width:100%;height:auto;display:block;margin:0 auto;background:#ffffff;">
+  ${drawEdges(spec.dashedEdges, true)}
+  ${drawEdges(spec.solidEdges, false)}
+  ${labelsSvg}
+</svg>`;
+      }
+
+      function buildExactGeometryProjTikz(spec) {
+        if (!spec || !spec.vertices) return '';
+        const coords = Object.entries(spec.vertices).map(([k, p]) => `  \\coordinate (${k}) at (${p.x},${p.y});`).join('\n');
+        const solid = (spec.solidEdges || []).map(e => `  \\draw (${e[0]}) -- (${e[1]});`).join('\n');
+        const dashed = (spec.dashedEdges || []).map(e => `  \\draw[dashed] (${e[0]}) -- (${e[1]});`).join('\n');
+        const lbls = Object.keys(spec.vertices).map(k => `  \\node[above] at (${k}) {$${k}$};`).join('\n');
+        return `\\begin{tikzpicture}[line join=round, line cap=round, >=stealth, thick]\n${coords}\n${dashed}\n${solid}\n${lbls}\n\\end{tikzpicture}`;
+      }
+
+      function renderExactHistogramSvg(spec) {
+        if (!spec || !Array.isArray(spec.bins) || !spec.bins.length) return '';
+        const W = 420, H = 250, padL = 44, padR = 24, padT = 26, padB = 42;
+        const maxV = Math.max(1, ...spec.bins.map(b => Number(b.value || 0)));
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const barW = plotW / spec.bins.length;
+        const bars = spec.bins.map((b, i) => {
+          const val = Math.max(0, Number(b.value || 0));
+          const bh = (val / (maxV * 1.15)) * plotH;
+          const x = padL + i * barW + 4;
+          const y = H - padB - bh;
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(8, barW - 8).toFixed(1)}" height="${bh.toFixed(1)}" fill="#c7d2fe" stroke="#312e81" stroke-width="1.3"/>
+            <text x="${(x + Math.max(8, barW - 8)/2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-family="'Times New Roman',serif" font-size="12" fill="#111827">${escapeHtml(String(val))}</text>
+            <text x="${(x + Math.max(8, barW - 8)/2).toFixed(1)}" y="${(H - padB + 16).toFixed(1)}" text-anchor="middle" font-family="'Times New Roman',serif" font-size="11" fill="#111827">${escapeHtml(String(b.label || ''))}</text>`;
+        }).join('');
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="max-width:100%;height:auto;display:block;margin:0 auto;background:#ffffff;">
+  <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#111827" stroke-width="1.4"/>
+  <line x1="${padL}" y1="${H - padB}" x2="${padL}" y2="${padT}" stroke="#111827" stroke-width="1.4"/>
+  ${bars}
+</svg>`;
+      }
+
+      async function vectorizeSingleQuestionToTikzSvg(qObj, idx, loaded, apiKey, refineNote = '', opts = {}) {
+        const manageProgress = opts.manageProgress !== false;
+        const onStep = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+        if (manageProgress) {
+          tmeProgressStart('Gemini Phân tích sâu đang vẽ hình TikZ/SVG 1-1', 'Chế độ Phân tích sâu bản cao nhất (Gemini 4 Carbon / Neon — Deep Thinking) — Đọc ảnh gốc 300 DPI & dựng tọa độ chính xác...', 'Không thêm bớt nhãn gốc');
+        }
         const lbl = formatQuestionPdfLabel(qObj, idx);
         const cleanTxt = stripHtmlAndTex(qObj.question || qObj.stem || '').slice(0, 280);
         let srcBase64 = '', srcMime = 'image/jpeg';
@@ -10322,34 +10692,78 @@ Chỉ trả về JSON thuần.`;
         const refineClause = refineNote ? `\n- YÊU CẦU CHỈNH SỬA CỤ THỂ TỪ GIÁO VIÊN (ƯU TIÊN CAO NHẤT): "${refineNote}"` : '';
         const p = `Bạn là chuyên gia đồ họa LaTeX/TikZ Toán THPT Việt Nam. Hãy quan sát thật kỹ hình vẽ gốc của câu "${lbl}" (nội dung: "${cleanTxt}") trong ảnh và tái tạo GIỐNG 100% HÌNH GỐC (tuyệt đối không tự bịa thêm bớt nhãn, đỉnh hay số liệu).
 
-BƯỚC 1 — PHÂN TÍCH CẤU TRÚC HÌNH GỐC:
-Xác định đúng 1 trong 4 nhóm và liệt kê đủ mọi nhãn chữ/số, tọa độ, cạnh liền và cạnh đứt có trong ảnh:
-- Nhóm A (Bảng biến thiên / Bảng xét dấu): BẮT BUỘC dùng gói chuẩn tkz-tab (\\tkzTabInit, \\tkzTabLine, \\tkzTabVar với +/, -/, R, d, H), giữ đúng 100% giá trị hàng x, dấu y', hai gạch đứng tiệm cận, giá trị cực trị và hướng mũi tên.
-- Nhóm B (Đồ thị hàm số / Tích phân 2D): Dùng thuần tikz với thư viện chuẩn (calc, arrows.meta, patterns, intersections) hoặc pgfplots (compat=1.18); vẽ đúng trục Ox, Oy (>=stealth), đúng từng vạch chia tọa độ, đường gióng & tiệm cận nét đứt (dashed), chấm tròn cực trị/giao điểm (fill), đúng miền tô gạch (pattern=north east lines hoặc fill=gray!25).
-- Nhóm C (Hình học không gian: chóp, lăng trụ, nón, trụ, cầu, Oxyz & Hình học phẳng): Dùng thuần tikz (calc, angles, quotes, arrows.meta) hoặc tkz-euclide (\\tkzMarkRightAngle); giữ đúng góc nhìn phối cảnh gốc, phân biệt tuyệt đối cạnh nhìn thấy (nét liền) và cạnh bị khuất (dashed), giữ đúng tên mọi đỉnh, ký hiệu góc vuông và trung điểm.
-- Nhóm D (Biểu đồ thống kê / Hình thực tế): Dùng thuần tikz vẽ đúng tỉ lệ cột, trục và số liệu từng nhóm.
+QUAN TRỌNG VỚI ĐỒ THỊ HÀM SỐ 2D (NHÓM B — bậc 3, bậc 4, phân thức, parabol, mũ, logarit):
+- BẮT BUỘC suy ra ĐÚNG công thức hàm số y = f(x) khớp 100% các điểm cực trị, giao điểm trục tọa độ và nhánh vô cực trong ảnh gốc (ví dụ đồ thị có cực tiểu (-1,-2), đi qua (0,0), cực đại (1,2) thì expr = "-x**3 + 3*x").
+- Trả về trường "graphSpec" với cấu trúc:
+  {"expr":"-x**3 + 3*x","xMin":-2.5,"xMax":2.5,"yMin":-3.2,"yMax":3.2,"asymV":[],"asymH":[],"points":[{"x":-1,"y":-2,"dashed":true,"dot":true},{"x":1,"y":2,"dashed":true,"dot":true}],"xTicks":[-1,1],"yTicks":[-2,2],"xLabel":"x","yLabel":"y","originLabel":"O"}
+- Hệ thống sẽ tự vẽ đồ thị bằng bộ vẽ toán học chính xác 360 điểm từ "graphSpec" (tuyệt đối không bị méo đường cong Bézier!).
 
-BƯỚC 2 — SINH ĐỒNG BỘ 2 MÃ KHỚP NHAU 1-1:
-1. "analysis": Tóm tắt ngắn các đỉnh/nhãn/cạnh nét đứt đã nhận dạng từ ảnh gốc.
-2. "svg": 1 thẻ <svg viewBox="0 0 420 260" xmlns="http://www.w3.org/2000/svg" class="w-full max-w-md h-auto mx-auto">...</svg> nền trắng, nét sắc chuẩn SGK, nét khuất stroke-dasharray="5,4", nhãn font Times New Roman nghiêng, khớp 100% hình gốc.
-3. "tikz": Mã LaTeX TikZ CHỈ DÙNG GÓI LỆNH CHUẨN CÓ SẴN (tikz, tkz-tab, tkz-euclide, pgfplots — tuyệt đối không tự định nghĩa macro ngoài gói chuẩn), bắt đầu bằng \\begin{tikzpicture} và kết thúc bằng \\end{tikzpicture}, biên dịch được ngay trên Overleaf/TeX Live.${refineClause}
+VỚI CÁC NHÓM HÌNH KHÁC (Bảng biến thiên tkz-tab, Hình không gian 3D, Biểu đồ):
+- Để "graphSpec": null và sinh "svg" sạch, tuyệt đối KHÔNG vẽ đường Bézier tự cắt vòng lặp; dùng đoạn thẳng chính xác cho hình không gian (nét khuất stroke-dasharray="5,4").
+- Mã "tikz" CHỈ DÙNG GÓI CHUẨN (tikz, tkz-tab, tkz-euclide, pgfplots), bắt đầu bằng \\begin{tikzpicture} và kết thúc bằng \\end{tikzpicture}.${refineClause}
 
-Trả về JSON duy nhất: {"analysis":"...","svg":"<svg ...>...</svg>","tikz":"\\begin{tikzpicture}...\\end{tikzpicture}"}`;
-        const res = await callGeminiImagePhase(apiKey, srcBase64, srcMime, p, { deepAnalysis: true });
-        const rawSvg = String(res?.svg || '').trim();
-        const rawTikz = String(res?.tikz || '').trim();
-        if (!rawSvg.includes('<svg') || !rawSvg.includes('</svg>')) throw new Error('Chưa nhận được mã SVG hợp lệ');
-        const cleanSvg = rawSvg.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '');
-        setAdminTargetQuestionImage(target, idx, cleanSvg);
-        const refQ = getAdminTargetQuestionRef(target, idx);
-        let tikzCheck = { ok: false, warnings: ['Không có mã TikZ'], tag: 'tikz' };
-        if (refQ && rawTikz) {
-          refQ.tikzCode = rawTikz;
-          refQ.aiModelUsed = (res && res._usedModel) ? `${res._usedModel} (Phân tích sâu)` : 'gemini-4-carbon (Phân tích sâu)';
-          tikzCheck = validateTikzCode(rawTikz);
-          refQ.tikzValidation = tikzCheck;
+Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>...</svg>","tikz":"\\begin{tikzpicture}...\\end{tikzpicture}"}`;
+        try {
+          if (manageProgress) tmeProgressUpdate(25, 'Bước 2/3: Đang gửi ảnh 300 DPI tới Gemini Phân tích sâu...', `Đang phân tích ${lbl}`);
+          const res = await callGeminiImagePhase(apiKey, srcBase64, srcMime, p, {
+            deepAnalysis: true,
+            onProgress: (msg) => {
+              if (manageProgress) tmeProgressUpdate(55, 'Bước 2/3: ' + msg, `Đang dựng tọa độ chính xác cho ${lbl}`);
+              if (onStep) onStep(msg);
+            }
+          });
+          if (manageProgress) tmeProgressUpdate(85, 'Bước 3/3: Đang dựng hình Vector SVG & kiểm định mã TikZ...', `Hoàn thiện ${lbl}`);
+          let rawSvg = String(res?.svg || '').trim();
+          let rawTikz = String(res?.tikz || '').trim();
+          let savedMathSpec = null;
+          if (res && res.graphSpec && res.graphSpec.expr) {
+            const exactSvg = renderExactMathGraphSvg(res.graphSpec);
+            if (exactSvg) {
+              rawSvg = exactSvg;
+              savedMathSpec = { kind: 'graph2d', spec: res.graphSpec };
+              if (!rawTikz || !rawTikz.includes('begin{tikzpicture}')) rawTikz = buildExactMathGraphTikz(res.graphSpec);
+            }
+          } else if (res && res.variationSpec && Array.isArray(res.variationSpec.xRow)) {
+            const exactSvg = renderExactVariationTableSvg(res.variationSpec);
+            if (exactSvg) {
+              rawSvg = exactSvg;
+              savedMathSpec = { kind: 'variation_table', spec: res.variationSpec };
+              if (!rawTikz || !rawTikz.includes('begin{tikzpicture}')) rawTikz = buildExactVariationTableTikz(res.variationSpec);
+            }
+          } else if (res && res.geometrySpec && res.geometrySpec.vertices) {
+            const exactSvg = renderExactGeometryProjSvg(res.geometrySpec);
+            if (exactSvg) {
+              rawSvg = exactSvg;
+              savedMathSpec = { kind: 'geometry_proj', spec: res.geometrySpec };
+              if (!rawTikz || !rawTikz.includes('begin{tikzpicture}')) rawTikz = buildExactGeometryProjTikz(res.geometrySpec);
+            }
+          } else if (res && res.histogramSpec && Array.isArray(res.histogramSpec.bins)) {
+            const exactSvg = renderExactHistogramSvg(res.histogramSpec);
+            if (exactSvg) {
+              rawSvg = exactSvg;
+              savedMathSpec = { kind: 'histogram', spec: res.histogramSpec };
+            }
+          }
+          if (!rawSvg.includes('<svg') || !rawSvg.includes('</svg>')) throw new Error('Chưa nhận được mã SVG hợp lệ');
+          const cleanSvg = rawSvg.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '');
+          setAdminTargetQuestionImage(target, idx, cleanSvg);
+          const refQ = getAdminTargetQuestionRef(target, idx);
+          let tikzCheck = { ok: false, warnings: ['Không có mã TikZ'], tag: 'tikz' };
+          if (refQ) {
+            if (savedMathSpec) refQ.mathSpec = savedMathSpec;
+            if (rawTikz) {
+              refQ.tikzCode = rawTikz;
+              refQ.aiModelUsed = (res && res._usedModel) ? `${res._usedModel} (Phân tích sâu)` : 'gemini-4-carbon (Phân tích sâu)';
+              tikzCheck = validateTikzCode(rawTikz);
+              refQ.tikzValidation = tikzCheck;
+            }
+          }
+          if (manageProgress) tmeProgressDone(`Đã vẽ xong hình chuẩn cho ${lbl}`, `Mô hình: ${(res && res._usedModel) || 'Gemini Phân tích sâu'}`);
+          return { lbl, hasTikz: !!rawTikz, tikzCheck };
+        } catch (err) {
+          if (manageProgress) tmeProgressError(`Lỗi vẽ hình ${lbl}`, err.message || 'Không kết nối được Gemini API');
+          throw err;
         }
-        return { lbl, hasTikz: !!rawTikz, tikzCheck };
       }
 
       const btnVec = document.getElementById('btnVectorizeSVG');
@@ -10388,7 +10802,8 @@ Trả về JSON duy nhất: {"analysis":"...","svg":"<svg ...>...</svg>","tikz":
       const btnNormTbl = document.getElementById('btnNormalizeTablesLatex');
       if (btnNormTbl && target) {
         btnNormTbl.addEventListener('click', () => {
-        tmeProgressStart('Chuẩn hóa Bảng số liệu & BBT sang LaTeX', 'Đang quét toàn bộ câu hỏi trong đề...', 'Chuyển sang môi trường array KaTeX chuẩn'); setTimeout(() => tmeProgressDone('Đã chuẩn hóa 100% bảng sang LaTeX', 'Không còn sót ký tự đường ống vỡ cột'), 450);
+        tmeProgressStart('Chuẩn hóa Bảng số liệu & BBT sang LaTeX', 'Đang quét toàn bộ câu hỏi trong đề...', 'Chuyển sang môi trường array KaTeX chuẩn');
+        try {
           const allQs = target.getQuestions ? target.getQuestions() : [];
           let converted = 0;
           const sepRe = /\|\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|/;
@@ -10408,8 +10823,12 @@ Trả về JSON duy nhất: {"analysis":"...","svg":"<svg ...>...</svg>","tikz":
             }
           });
           safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+          tmeProgressDone('Đã chuẩn hóa 100% bảng sang LaTeX', converted ? `Đã xử lý ${converted} câu chứa bảng` : 'Tất cả bảng đã đạt chuẩn LaTeX');
           showToast(converted ? `Đã chuẩn hóa ${converted} câu chứa bảng sang 100% LaTeX array!` : 'Tất cả bảng trong đề/bài này đã chuẩn LaTeX!', converted ? 'success' : 'info');
           renderApp();
+        } catch (err) {
+          tmeProgressError('Lỗi chuẩn hóa bảng LaTeX', err.message || 'Vui lòng thử lại');
+        }
         });
       }
 
@@ -10450,16 +10869,60 @@ Trả về JSON duy nhất: {"analysis":"...","svg":"<svg ...>...</svg>","tikz":
         for (let k = 0; k < figIdxs.length; k++) {
           const { q, i } = figIdxs[k];
           const lbl = formatQuestionPdfLabel(q, i);
-          showToast(`Đang chuyển Thuần TikZ/SVG (${k + 1}/${figIdxs.length}): ${lbl}...`, 'info');
+          const basePct = Math.round((k / figIdxs.length) * 90) + 5;
+          tmeProgressUpdate(basePct, `Đang vẽ (${k + 1}/${figIdxs.length}): ${lbl}...`, 'Chế độ Phân tích sâu Gemini bản cao nhất');
           try {
-            await vectorizeSingleQuestionToTikzSvg(q, i, loaded, apiKey);
+            await vectorizeSingleQuestionToTikzSvg(q, i, loaded, apiKey, '', {
+              manageProgress: false,
+              onProgress: (m) => tmeProgressUpdate(Math.min(95, basePct + Math.round(45 / figIdxs.length)), `(${k + 1}/${figIdxs.length}) ${lbl}: ${m}`, 'Không reset tiến trình')
+            });
             ok++;
             safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
-          } catch (e) {}
+          } catch (e) {
+            console.warn('[TechMathEdu] Batch vectorize skip:', lbl, e && e.message);
+          }
+        }
+        if (ok > 0) {
+          tmeProgressDone(`Hoàn tất vẽ TikZ/SVG ${ok}/${figIdxs.length} hình!`);
+        } else {
+          tmeProgressError('Không vẽ được hình nào — kiểm tra lại API Key hoặc mạng');
         }
         showToast(`Hoàn tất chuyển Thuần TikZ/SVG cho ${ok}/${figIdxs.length} hình!`, ok ? 'success' : 'warning');
         renderApp();
       });
+
+
+      const btnApplyLiveSpec = document.getElementById('btnApplyLiveGraphSpec');
+      if (btnApplyLiveSpec && curQ && curQ.mathSpec && curQ.mathSpec.kind === 'graph2d') {
+        btnApplyLiveSpec.addEventListener('click', () => {
+          const parseNums = s => String(s || '').split(',').map(v => Number(v.trim())).filter(Number.isFinite);
+          const xr = parseNums(document.getElementById('inpLiveXRange')?.value);
+          const yr = parseNums(document.getElementById('inpLiveYRange')?.value);
+          const newSpec = Object.assign({}, curQ.mathSpec.spec, {
+            expr: (document.getElementById('inpLiveExpr')?.value || '').trim(),
+            expr2: (document.getElementById('inpLiveExpr2')?.value || '').trim(),
+            xMin: xr.length >= 2 ? xr[0] : (curQ.mathSpec.spec.xMin ?? -3),
+            xMax: xr.length >= 2 ? xr[1] : (curQ.mathSpec.spec.xMax ?? 3),
+            yMin: yr.length >= 2 ? yr[0] : (curQ.mathSpec.spec.yMin ?? -3.5),
+            yMax: yr.length >= 2 ? yr[1] : (curQ.mathSpec.spec.yMax ?? 3.5),
+            xTicks: parseNums(document.getElementById('inpLiveXTicks')?.value),
+            yTicks: parseNums(document.getElementById('inpLiveYTicks')?.value)
+          });
+          const newSvg = renderExactMathGraphSvg(newSpec);
+          if (!newSvg) { showToast('Công thức hoặc miền giá trị chưa hợp lệ', 'warning'); return; }
+          const refQ = getAdminTargetQuestionRef(target, qIdx);
+          if (refQ) {
+            refQ.mathSpec = { kind: 'graph2d', spec: newSpec };
+            refQ.imageSvg = newSvg;
+            refQ.image = newSvg;
+            refQ.tikzCode = buildExactMathGraphTikz(newSpec);
+            refQ.tikzValidation = validateTikzCode(refQ.tikzCode);
+            safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+            showToast('Đã cập nhật tức thì SVG & mã TikZ từ thông số mới!', 'success');
+            renderApp();
+          }
+        });
+      }
 
       const btnCopyTikz = document.getElementById('btnCopyTikzCode');
       if (btnCopyTikz && curQ && curQ.tikzCode) btnCopyTikz.addEventListener('click', async () => {
@@ -10774,7 +11237,7 @@ Trả về JSON duy nhất: {"analysis":"...","svg":"<svg ...>...</svg>","tikz":
       const idbBackup = await loadFromIdbStore('portal_state', 'PORTAL_DATA_BACKUP');
       const bootEl = document.getElementById('tmePortalBootstrap');
       let hasBoot = false;
-      try { hasBoot = !!(JSON.parse(bootEl ? bootEl.textContent : '{}').portalData); } catch (e) {}
+      try { hasBoot = !!(JSON.parse(bootEl ? bootEl.textContent : '{}').portalData); } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
       if (!hasBoot && !localStorage.getItem(STORAGE_KEYS.PORTAL_DATA) && idbBackup && idbBackup.grades) {
         state.portalData = ensureMockExamsSeed(idbBackup);
       }

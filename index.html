@@ -2427,8 +2427,28 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
         const bodyRows = rawRowLines.map(splitPipeCells).filter(r => r.some(Boolean));
         if (!bodyRows.length) break;
-        const replacement = buildHtmlTableFromRows([headerCells, ...bodyRows]);
-        s = s.slice(0, hStart) + replacement + s.slice(tableEnd);
+        const allRows = [headerCells, ...bodyRows];
+        const maxCols = Math.max(colCount, ...allRows.map(r => r.length));
+        const toLatexCell = (rawCell) => {
+          let c = String(rawCell || '').trim();
+          if (!c) return '';
+          c = c.replace(/^\$+|\$+$/g, '').trim();
+          c = c.replace(/\$/g, '');
+          c = c.replace(/→/g, '\\longrightarrow ').replace(/↗/g, '\\nearrow ').replace(/↘/g, '\\searrow ');
+          // If cell contains Vietnamese letters and no LaTeX command, wrap cleanly in \text{...}
+          if (/[àáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ]/i.test(c) && !/\\[a-zA-Z]+/.test(c)) {
+            return `\\text{${c.replace(/([{}%#&_])/g, '\\$1')}}`;
+          }
+          return c;
+        };
+        const colSpec = '|' + Array.from({ length: maxCols }, () => 'c').join('|') + '|';
+        const latexRows = allRows.map(r => {
+          const padded = Array.from({ length: maxCols }, (_, ci) => toLatexCell(r[ci] || ''));
+          return padded.join(' & ');
+        });
+        const latexArray = `$$\\begin{array}{${colSpec}} \\hline ${latexRows.join(' \\\\ \\hline ')} \\\\ \\hline \\end{array}$$`;
+        const tableHtml = `<div class="my-2.5 overflow-x-auto text-center">${latexArray}</div>`;
+        s = s.slice(0, hStart) + tableHtml + s.slice(tableEnd);
       }
 
       return s.replace(/\s{2,}/g, ' ').trim();
@@ -3462,6 +3482,20 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       return bank;
     }
 
+    function inferChapterFromTopic(topic) {
+      const t = String(topic || '').toLowerCase();
+      if (/đạo hàm|khảo sát|đồng biến|cực trị|tiệm cận|gtln|gtnn/.test(t)) return 'Ứng dụng đạo hàm để khảo sát hàm số';
+      if (/nguyên hàm|tích phân/.test(t)) return 'Nguyên hàm và Tích phân';
+      if (/oxyz|tọa độ trong không gian|mặt phẳng|đường thẳng|mặt cầu/.test(t)) return 'Phương pháp tọa độ trong không gian';
+      if (/vectơ|không gian cổ điển|thể tích|khoảng cách|góc/.test(t)) return 'Vectơ và Hình học không gian';
+      if (/thống kê|ghép nhóm|tứ phân vị|phương sai/.test(t)) return 'Các số đặc trưng đo mức độ phân tán';
+      if (/xác suất|bayes|tổ hợp/.test(t)) return 'Xác suất có điều kiện';
+      if (/mũ|logarit/.test(t)) return 'Hàm số mũ và Hàm số lôgarit';
+      if (/lượng giác/.test(t)) return 'Hàm số lượng giác và Phương trình lượng giác';
+      if (/dãy số|cấp số/.test(t)) return 'Dãy số, Cấp số cộng và Cấp số nhân';
+      return 'Chủ đề Toán THPT';
+    }
+
     function getDefaultMatrixRows() {
       const bank = ensureQuestionBankSynced();
       const topicCounts = {};
@@ -3476,7 +3510,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         { p1N: 1, p1H: 0, p1V: 0, p2N: 0, p2H: 0, p2V: 0, p3N: 0, p3H: 0, p3V: 1 },
         { p1N: 0, p1H: 0, p1V: 0, p2N: 0, p2H: 0, p2V: 0, p3N: 0, p3H: 0, p3V: 0 }
       ];
-      return topics.map((topic, idx) => Object.assign({ topic }, presets[idx] || presets[5]));
+      return topics.map((topic, idx) => Object.assign({ chapter: inferChapterFromTopic(topic), topic }, presets[idx] || presets[5]));
     }
 
     async function syncCloudResultsFromWebhook() {
@@ -3747,215 +3781,199 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       showToast(`Đã xuất đề LaTeX gói ex_test: ${filename || 'de-thi.tex'}`, 'success');
     }
 
-    function exportMatrix7991ToWord(rows, weights, summary) {
+    function exportMatrix7991ToWord(rows, weights, summary, p2Mode) {
       const w = weights || { p1: 0.25, p2: 1.0, p3: 0.5 };
-      let tbody = rows.map((r, idx) => {
-        const rQ = (r.p1N||0)+(r.p1H||0)+(r.p1V||0)+(r.p2N||0)+(r.p2H||0)+(r.p2V||0)+(r.p3N||0)+(r.p3H||0)+(r.p3V||0);
-        const rPts = ((r.p1N||0)+(r.p1H||0)+(r.p1V||0))*w.p1 + ((r.p2N||0)+(r.p2H||0)+(r.p2V||0))*w.p2 + ((r.p3N||0)+(r.p3H||0)+(r.p3V||0))*w.p3;
+      const p2Unit = p2Mode === 'item' ? (w.p2 / 4) : w.p2;
+      const p2UnitLabel = p2Mode === 'item' ? 'số lệnh hỏi (ý)' : 'số câu';
+      let tbody = (rows || []).map((r, idx) => {
+        const chap = r.chapter || inferChapterFromTopic(r.topic);
+        const rN = (r.p1N||0)+(r.p2N||0)+(r.p3N||0);
+        const rH = (r.p1H||0)+(r.p2H||0)+(r.p3H||0);
+        const rV = (r.p1V||0)+(r.p2V||0)+(r.p3V||0);
+        const rPts = ((r.p1N||0)+(r.p1H||0)+(r.p1V||0))*w.p1 + ((r.p2N||0)+(r.p2H||0)+(r.p2V||0))*p2Unit + ((r.p3N||0)+(r.p3H||0)+(r.p3V||0))*w.p3;
         const rPct = summary.totPts > 0 ? ((rPts / summary.totPts) * 100).toFixed(1) : '0.0';
-        return `<tr><td>${idx+1}</td><td class="left">${escapeHtml(r.topic)}</td><td>${r.p1N||0}</td><td>${r.p1H||0}</td><td>${r.p1V||0}</td><td>${r.p2N||0}</td><td>${r.p2H||0}</td><td>${r.p2V||0}</td><td>${r.p3N||0}</td><td>${r.p3H||0}</td><td>${r.p3V||0}</td><td><b>${rQ}</b></td><td><b>${rPts.toFixed(2)}</b></td><td><b>${rPct}%</b></td></tr>`;
+        return `<tr>
+          <td>${idx+1}</td>
+          <td class="left"><b>${escapeHtml(chap)}</b></td>
+          <td class="left">${escapeHtml(r.topic)}</td>
+          <td>${r.p1N||0}</td><td>${r.p1H||0}</td><td>${r.p1V||0}</td>
+          <td>${r.p2N||0}</td><td>${r.p2H||0}</td><td>${r.p2V||0}</td>
+          <td>${r.p3N||0}</td><td>${r.p3H||0}</td><td>${r.p3V||0}</td>
+          <td><b>${rN}</b></td><td><b>${rH}</b></td><td><b>${rV}</b></td>
+          <td><b>${rPct}%</b></td>
+        </tr>`;
       }).join('');
+
+      const p1Pts = summary.sumP1 * w.p1;
+      const p2Pts = summary.sumP2 * p2Unit;
+      const p3Pts = summary.sumP3 * w.p3;
+      const [pctP1, pctP2, pctP3] = computeExactPercentages([p1Pts, p2Pts, p3Pts]);
+
       const tableHtml = `
+        <table style="border:none;margin-bottom:8pt;">
+          <tr>
+            <td style="border:none;text-align:center;width:45%"><b>SỞ GIÁO DỤC VÀ ĐÀO TẠO</b><br><b>TRƯỜNG THPT — TỔ TOÁN HỌC</b></td>
+            <td style="border:none;text-align:center;width:55%"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><i>Độc lập — Tự do — Hạnh phúc</i></td>
+          </tr>
+        </table>
+        <p style="text-align:center;font-weight:bold;font-size:13pt;margin:6pt 0 2pt 0;">KHUNG MA TRẬN ĐỀ KIỂM TRA ĐỊNH KỲ MÔN TOÁN THPT</p>
+        <p style="text-align:center;font-style:italic;font-size:11pt;margin:0 0 8pt 0;">(Kèm theo Công văn số 7991/BGDĐT-GDTrH — Hình thức 100% Trắc nghiệm 3 phần — Phần II tính theo ${p2UnitLabel})</p>
         <table>
           <thead>
             <tr>
-              <th rowspan="2">TT</th><th rowspan="2">Chuyên đề / Nội dung</th>
-              <th colspan="3">Phần I (${w.p1}đ/câu)</th>
-              <th colspan="3">Phần II (${w.p2}đ/câu)</th>
-              <th colspan="3">Phần III (${w.p3}đ/câu)</th>
-              <th rowspan="2">Tổng câu</th><th rowspan="2">Tổng điểm</th><th rowspan="2">% điểm</th>
+              <th rowspan="3" style="width:3%">TT</th>
+              <th rowspan="3" style="width:15%">Chủ đề / Chương</th>
+              <th rowspan="3" style="width:19%">Nội dung / Đơn vị kiến thức</th>
+              <th colspan="9">Mức độ đánh giá (TNKQ)</th>
+              <th colspan="3" rowspan="2">Tổng</th>
+              <th rowspan="3" style="width:6%">Tỉ lệ % điểm</th>
             </tr>
-            <tr><th>N</th><th>H</th><th>V</th><th>N</th><th>H</th><th>V</th><th>N</th><th>H</th><th>V</th></tr>
+            <tr>
+              <th colspan="3">Nhiều lựa chọn<br>(Phần I — ${w.p1}đ)</th>
+              <th colspan="3">Đúng – Sai<br>(Phần II — ${p2Unit.toFixed(2)}đ)</th>
+              <th colspan="3">Trả lời ngắn<br>(Phần III — ${w.p3}đ)</th>
+            </tr>
+            <tr>
+              <th>Biết</th><th>Hiểu</th><th>VD</th>
+              <th>Biết</th><th>Hiểu</th><th>VD</th>
+              <th>Biết</th><th>Hiểu</th><th>VD</th>
+              <th>Biết</th><th>Hiểu</th><th>VD</th>
+            </tr>
           </thead>
           <tbody>
             ${tbody}
             <tr>
-              <td colspan="2"><b>TỔNG CỘNG</b></td>
+              <td colspan="3"><b>Tổng số câu / lệnh hỏi</b></td>
               <td><b>${summary.totP1N}</b></td><td><b>${summary.totP1H}</b></td><td><b>${summary.totP1V}</b></td>
               <td><b>${summary.totP2N}</b></td><td><b>${summary.totP2H}</b></td><td><b>${summary.totP2V}</b></td>
               <td><b>${summary.totP3N}</b></td><td><b>${summary.totP3H}</b></td><td><b>${summary.totP3V}</b></td>
-              <td><b>${summary.sumAllQ}</b></td><td><b>${summary.totPts.toFixed(2)}đ</b></td><td><b>100%</b></td>
+              <td><b>${summary.cntN}</b></td><td><b>${summary.cntH}</b></td><td><b>${summary.cntV}</b></td>
+              <td><b>${summary.sumAllQ}</b></td>
+            </tr>
+            <tr>
+              <td colspan="3"><b>Tổng số điểm</b></td>
+              <td colspan="3"><b>${p1Pts.toFixed(2)}</b></td>
+              <td colspan="3"><b>${p2Pts.toFixed(2)}</b></td>
+              <td colspan="3"><b>${p3Pts.toFixed(2)}</b></td>
+              <td><b>${summary.ptsN.toFixed(2)}</b></td><td><b>${summary.ptsH.toFixed(2)}</b></td><td><b>${summary.ptsV.toFixed(2)}</b></td>
+              <td><b>${summary.totPts.toFixed(2)}</b></td>
+            </tr>
+            <tr>
+              <td colspan="3"><b>Tỉ lệ %</b></td>
+              <td colspan="3"><b>${pctP1}%</b></td>
+              <td colspan="3"><b>${pctP2}%</b></td>
+              <td colspan="3"><b>${pctP3}%</b></td>
+              <td><b>${summary.pctPtsN}%</b></td><td><b>${summary.pctPtsH}%</b></td><td><b>${summary.pctPtsV}%</b></td>
+              <td><b>100%</b></td>
             </tr>
           </tbody>
         </table>
-        <p><b>Phân bổ mức độ nhận thức (theo điểm):</b> Biết (N): <b>${summary.pctPtsN}%</b> (${summary.ptsN.toFixed(2)}đ) — Hiểu (H): <b>${summary.pctPtsH}%</b> (${summary.ptsH.toFixed(2)}đ) — Vận dụng (V): <b>${summary.pctPtsV}%</b> (${summary.ptsV.toFixed(2)}đ).</p>
-        <p><b>Phân bổ mức độ nhận thức (theo số câu):</b> Biết (N): <b>${summary.pctQN}%</b> (${summary.cntN} câu) — Hiểu (H): <b>${summary.pctQH}%</b> (${summary.cntH} câu) — Vận dụng (V): <b>${summary.pctQV}%</b> (${summary.cntV} câu).</p>
+        <table style="border:none;margin-top:16pt;">
+          <tr>
+            <td style="border:none;text-align:center;width:50%"><b>TỔ TRƯỞNG CHUYÊN MÔN</b><br><i>(Ký và ghi rõ họ tên)</i><br><br><br></td>
+            <td style="border:none;text-align:center;width:50%"><b>GIÁO VIÊN RA ĐỀ</b><br><i>(Ký và ghi rõ họ tên)</i><br><br><br></td>
+          </tr>
+        </table>
       `;
-      const docHtml = buildWordDocumentHtml('MA TRẬN ĐỀ KIỂM TRA CHUẨN CÔNG VĂN 7991/BGDĐT', '100% Trắc nghiệm 3 phần (Không Tự luận) — Hệ sinh thái TechMathEdu 2027', tableHtml);
-      downloadTextBlob('\ufeff' + docHtml, 'Ma-Tran-7991-TechMathEdu.doc', 'application/msword;charset=utf-8');
-      showToast('Đã xuất Ma trận Công văn 7991 ra file Word (.doc)!', 'success');
+      const landscapeDoc = buildWordDocumentHtml('MA TRẬN ĐỀ KIỂM TRA CHUẨN CÔNG VĂN 7991/BGDĐT', 'Phụ lục I — Khổ giấy A4 ngang sẵn sàng in ký duyệt', tableHtml)
+        .replace('@page { size: A4; margin: 1.8cm 1.8cm 1.8cm 2.0cm; }', '@page { size: A4 landscape; margin: 1.4cm 1.5cm; }');
+      downloadTextBlob('\ufeff' + landscapeDoc, 'Phu-Luc-I-Ma-Tran-7991-TechMathEdu.doc', 'application/msword;charset=utf-8');
+      showToast('Đã xuất Ma trận Phụ lục I Công văn 7991 ra file Word A4 ngang (.doc)!', 'success');
     }
 
-    function exportMultiExamsToWordDoc(exams, includeSolutions) {
-      if (!Array.isArray(exams) || !exams.length) { showToast('Chưa có mã đề nào để xuất Word', 'warning'); return; }
-      const pagesHtml = exams.map((ex, eIdx) => {
-        const p1 = ex.part1 || [], p2 = ex.part2 || [], p3 = ex.part3 || [];
-        const renderQ = (q, num) => {
-          const idTag = (includeSolutions && q.exId) ? ` <span class="id-tag">${escapeHtml(q.exId)}</span>` : '';
-          let b = `<div class="q-block"><div class="q-head">Câu ${num}.${idTag}</div><div>${formatMathForWordHtml(q.question || q.stem || '')}</div>`;
-          if ((q.type === 'mcq' || q.part === 1) && q.options) {
-            b += `<div class="opts">${['A','B','C','D'].map(k => `<div><b>${k}.</b> ${formatMathForWordHtml(q.options[k] || '')}</div>`).join('')}</div>`;
-          } else if ((q.type === 'tf' || q.part === 2) && Array.isArray(q.subItems)) {
-            b += `<div class="opts">${q.subItems.map((st, si) => `<div><b>${['a','b','c','d'][si] || (si+1)})</b> ${formatMathForWordHtml(st.text || '')}</div>`).join('')}</div>`;
-          }
-          if (includeSolutions) {
-            const ansStr = (q.type === 'tf' || q.part === 2) && Array.isArray(q.subItems)
-              ? q.subItems.map((st, si) => `${['a','b','c','d'][si]}: ${st.answer ? 'Đúng' : 'Sai'}`).join(' | ')
-              : String(q.answer || '');
-            b += `<div class="sol"><b>Đáp án:</b> ${escapeHtml(ansStr)}${q.solution ? `<br><b>Lời giải:</b> ${formatMathForWordHtml(q.solution)}` : ''}</div>`;
-          }
-          b += `</div>`;
-          return b;
-        };
-        const pageBreak = eIdx > 0 ? '<div style="page-break-before: always;"></div>' : '';
-        const headerBox = `
-          <table>
-            <tr>
-              <td class="left" style="width:55%"><b>${escapeHtml(ex.organization || 'SỞ GD&ĐT — TECHMATHEDU')}</b><br><i>${escapeHtml(ex.year || 'Năm học 2026 - 2027')}</i></td>
-              <td style="width:45%"><b>${escapeHtml(ex.title || 'ĐỀ KIỂM TRA TOÁN THPT')}</b><br>Thời gian làm bài: ${ex.durationMinutes || 90} phút — <b>Mã đề: ${escapeHtml(String(ex.examCode || ''))}</b></td>
-            </tr>
-          </table>
-          ${!includeSolutions ? '<p><b>Họ và tên học sinh:</b> ...................................................... <b>Lớp:</b> ............ <b>SBD:</b> ....................</p>' : ''}
-        `;
-        let body = pageBreak + headerBox;
-        if (p1.length) body += `<h2>PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu)</h2>` + p1.map((q, i) => renderQ(q, i + 1)).join('');
-        if (p2.length) body += `<h2>PHẦN II. Câu trắc nghiệm đúng sai (${p2.length} câu)</h2>` + p2.map((q, i) => renderQ(q, i + 1)).join('');
-        if (p3.length) body += `<h2>PHẦN III. Câu trắc nghiệm trả lời ngắn (${p3.length} câu)</h2>` + p3.map((q, i) => renderQ(q, i + 1)).join('');
-        if (!includeSolutions) body += `<p style="text-align:center;font-weight:bold;margin-top:12pt;">—————— HẾT ——————</p>`;
-        return body;
-      }).join('');
-
-      // Summary Answer Key across all exam codes at the end (for teacher version)
-      let ansKeyHtml = '';
-      if (includeSolutions) {
-        ansKeyHtml = '<div style="page-break-before: always;"></div><h2>BẢNG ĐÁP ÁN TỔNG HỢP CÁC MÃ ĐỀ</h2>';
-        exams.forEach(ex => {
-          ansKeyHtml += `<p><b>Mã đề ${escapeHtml(String(ex.examCode || ''))}:</b></p><table><thead><tr><th>Phần</th><th>Câu</th><th>Map ID</th><th>Đáp án</th></tr></thead><tbody>`;
-          const addRows = (arr, lbl) => (arr || []).map((q, i) => {
-            const ans = Array.isArray(q.subItems) ? q.subItems.map((st, si) => `${['a','b','c','d'][si]}-${st.answer ? 'Đ' : 'S'}`).join(' ') : String(q.answer || '—');
-            return `<tr><td>${lbl}</td><td>${i + 1}</td><td>${escapeHtml(q.exId || '—')}</td><td><b>${escapeHtml(ans)}</b></td></tr>`;
-          }).join('');
-          ansKeyHtml += addRows(ex.part1, 'I') + addRows(ex.part2, 'II') + addRows(ex.part3, 'III') + '</tbody></table>';
-        });
-      }
-
-      const label = includeSolutions ? 'BAN-GIAO-VIEN-CO-LOI-GIAI' : 'BAN-HOC-SINH-DE-THI';
-      const codesStr = exams.map(e => e.examCode).join('-');
-      const docHtml = buildWordDocumentHtml(
-        includeSolutions ? `BỘ ĐỀ THI & LỜI GIẢI (${exams.length} MÃ ĐỀ)` : `BỘ ĐỀ KIỂM TRA (${exams.length} MÃ ĐỀ)`,
-        `Mã đề: ${exams.map(e => e.examCode).join(', ')} — Mở bằng Word có MathType bấm Ctrl+A rồi Alt+\ để chuyển toàn bộ công thức`,
-        pagesHtml + ansKeyHtml
-      );
-      downloadTextBlob('\ufeff' + docHtml, `TechMathEdu-${label}-Ma-${codesStr}.doc`, 'application/msword;charset=utf-8');
-      showToast(`Đã xuất ${exams.length} mã đề Word (${includeSolutions ? 'Bản Giáo viên có lời giải' : 'Bản Học sinh không đáp án'})!`, 'success');
-    }
-
-    function exportMultiExamsToLatex(exams, mode) {
-      if (!Array.isArray(exams) || !exams.length) { showToast('Chưa có mã đề nào để xuất LaTeX', 'warning'); return; }
-      const pkgMode = mode === 'loigiai' ? 'loigiai' : 'dethi';
-      const lines = [
-        '\\documentclass[12pt,a4paper]{article}',
-        '\\usepackage[utf8]{vietnam}',
-        ...STANDARD_TIKZ_PREAMBLE_LINES,
-        `\\usepackage[${pkgMode}]{ex_test}`,
-        '\\usepackage[margin=1.8cm]{geometry}',
-        '\\begin{document}'
-      ];
-      exams.forEach((ex, eIdx) => {
-        if (eIdx > 0) lines.push('\\newpage');
-        lines.push(`\\begin{center}\\textbf{\\Large ${ex.title || 'ĐỀ KIỂM TRA TOÁN THPT'}}\\\\`);
-        lines.push(`\\textit{Mã đề: ${ex.examCode} — Thời gian: ${ex.durationMinutes || 90} phút — TechMathEdu}\\end{center}`);
-        const emitPart = (arr, heading, partType) => {
-          if (!arr || !arr.length) return;
-          lines.push(`\\section*{${heading}}`);
-          arr.forEach(q => {
-            lines.push(`\\begin{ex}%${q.exId || '[2D1N1-1]'}`);
-            lines.push(q.question || q.stem || '');
-            if (q.tikzCode) lines.push('\\begin{center}', String(q.tikzCode).trim(), '\\end{center}');
-            if (partType === 'mcq' && q.options) {
-              lines.push('\\choice');
-              ['A','B','C','D'].forEach(k => lines.push(`{${k === q.answer ? '\\True ' : ''}${q.options[k] || ''}}`));
-            } else if (partType === 'tf' && Array.isArray(q.subItems)) {
-              lines.push('\\choiceTF');
-              q.subItems.forEach(st => lines.push(`{${st.answer ? '\\True ' : ''}${st.text || ''}}`));
-            } else {
-              lines.push(`\\shortans{${q.answer || ''}}`);
-            }
-            if (q.solution) lines.push(`\\loigiai{${q.solution}}`);
-            lines.push('\\end{ex}', '');
-          });
-        };
-        emitPart(ex.part1, 'PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn', 'mcq');
-        emitPart(ex.part2, 'PHẦN II. Câu trắc nghiệm đúng sai', 'tf');
-        emitPart(ex.part3, 'PHẦN III. Câu trắc nghiệm trả lời ngắn', 'short');
-      });
-      lines.push('\\end{document}');
-      const codesStr = exams.map(e => e.examCode).join('-');
-      downloadTextBlob(lines.join('\n'), `TechMathEdu-${pkgMode}-Ma-${codesStr}.tex`, 'text/plain;charset=utf-8');
-      showToast(`Đã xuất ${exams.length} mã đề LaTeX gói ex_test [${pkgMode}]!`, 'success');
-    }
-
-    function exportMatrixSpec7991ToWord(rows, weights, summary) {
+    function exportMatrixSpec7991ToWord(rows, weights, summary, p2Mode) {
       const w = weights || { p1: 0.25, p2: 1.0, p3: 0.5 };
+      const p2Unit = p2Mode === 'item' ? (w.p2 / 4) : w.p2;
       const bodyRows = (rows || []).map((r, idx) => {
+        const chap = r.chapter || inferChapterFromTopic(r.topic);
         const nTot = (r.p1N||0) + (r.p2N||0) + (r.p3N||0);
         const hTot = (r.p1H||0) + (r.p2H||0) + (r.p3H||0);
         const vTot = (r.p1V||0) + (r.p2V||0) + (r.p3V||0);
         const yccd = [
-          nTot ? `<b>Nhận biết (N):</b> Nhận diện khái niệm, công thức, tính chất cơ bản của ${escapeHtml(r.topic)} (${nTot} câu).` : '',
-          hTot ? `<b>Thông hiểu (H):</b> Vận dụng tính chất, biến đổi và phân tích bảng/đồ thị thuộc ${escapeHtml(r.topic)} (${hTot} câu).` : '',
-          vTot ? `<b>Vận dụng (V):</b> Giải quyết bài toán tổng hợp, tối ưu và ứng dụng thực tiễn của ${escapeHtml(r.topic)} (${vTot} câu).` : ''
+          nTot ? `<b>Nhận biết:</b> Nhận diện khái niệm, công thức, tính chất cơ bản của ${escapeHtml(r.topic)}.` : '',
+          hTot ? `<b>Thông hiểu:</b> Phân tích, biến đổi và giải thích kết quả thuộc ${escapeHtml(r.topic)}.` : '',
+          vTot ? `<b>Vận dụng:</b> Giải quyết bài toán tổng hợp, tối ưu và mô hình hóa thực tiễn của ${escapeHtml(r.topic)}.` : ''
         ].filter(Boolean).join('<br>');
-        return `<tr><td>${idx+1}</td><td class="left"><b>${escapeHtml(r.topic)}</b></td><td class="left">${yccd || '—'}</td><td>${r.p1N||0}/${r.p1H||0}/${r.p1V||0}</td><td>${r.p2N||0}/${r.p2H||0}/${r.p2V||0}</td><td>${r.p3N||0}/${r.p3H||0}/${r.p3V||0}</td></tr>`;
+        return `<tr>
+          <td>${idx+1}</td>
+          <td class="left"><b>${escapeHtml(chap)}</b></td>
+          <td class="left">${escapeHtml(r.topic)}</td>
+          <td class="left">${yccd || '—'}</td>
+          <td>${r.p1N||0}</td><td>${r.p1H||0}</td><td>${r.p1V||0}</td>
+          <td>${r.p2N||0}</td><td>${r.p2H||0}</td><td>${r.p2V||0}</td>
+          <td>${r.p3N||0}</td><td>${r.p3H||0}</td><td>${r.p3V||0}</td>
+        </tr>`;
       }).join('');
       const html = `
+        <p style="text-align:center;font-weight:bold;font-size:13pt;margin:4pt 0;">BẢN ĐẶC TẢ ĐỀ KIỂM TRA ĐỊNH KỲ MÔN TOÁN THPT (PHỤ LỤC II — CÔNG VĂN 7991)</p>
         <table>
           <thead>
             <tr>
-              <th>TT</th><th>Chuyên đề / Nội dung</th><th>Yêu cầu cần đạt theo 3 mức độ (Biết — Hiểu — Vận dụng)</th>
-              <th>Phần I (N/H/V)<br>${w.p1}đ/câu</th><th>Phần II (N/H/V)<br>${w.p2}đ/câu</th><th>Phần III (N/H/V)<br>${w.p3}đ/câu</th>
+              <th rowspan="3">TT</th><th rowspan="3">Chủ đề / Chương</th><th rowspan="3">Nội dung / Đơn vị kiến thức</th><th rowspan="3" style="width:28%">Yêu cầu cần đạt</th>
+              <th colspan="9">Số câu hỏi / lệnh hỏi ở các mức độ đánh giá</th>
             </tr>
+            <tr>
+              <th colspan="3">Phần I (${w.p1}đ)</th>
+              <th colspan="3">Phần II (${p2Unit.toFixed(2)}đ)</th>
+              <th colspan="3">Phần III (${w.p3}đ)</th>
+            </tr>
+            <tr><th>Biết</th><th>Hiểu</th><th>VD</th><th>Biết</th><th>Hiểu</th><th>VD</th><th>Biết</th><th>Hiểu</th><th>VD</th></tr>
           </thead>
-          <tbody>${bodyRows}</tbody>
+          <tbody>
+            ${bodyRows}
+            <tr>
+              <td colspan="4"><b>TỔNG CỘNG (${summary.sumAllQ} câu/lệnh hỏi — ${summary.totPts.toFixed(2)} điểm — Biết ${summary.pctPtsN}% / Hiểu ${summary.pctPtsH}% / VD ${summary.pctPtsV}%)</b></td>
+              <td><b>${summary.totP1N}</b></td><td><b>${summary.totP1H}</b></td><td><b>${summary.totP1V}</b></td>
+              <td><b>${summary.totP2N}</b></td><td><b>${summary.totP2H}</b></td><td><b>${summary.totP2V}</b></td>
+              <td><b>${summary.totP3N}</b></td><td><b>${summary.totP3H}</b></td><td><b>${summary.totP3V}</b></td>
+            </tr>
+          </tbody>
         </table>
-        <p><b>Tổng hợp:</b> ${summary.sumAllQ} câu (${summary.totPts.toFixed(2)} điểm) — Tỉ lệ điểm: Biết ${summary.pctPtsN}% | Hiểu ${summary.pctPtsH}% | Vận dụng ${summary.pctPtsV}%.</p>
       `;
-      const docHtml = buildWordDocumentHtml('BẢN ĐẶC TẢ MA TRẬN ĐỀ KIỂM TRA CHUẨN CÔNG VĂN 7991/BGDĐT', '100% Trắc nghiệm 3 phần (Không Tự luận) — TechMathEdu 2027', html);
-      downloadTextBlob('\ufeff' + docHtml, 'Ban-Dac-Ta-7991-TechMathEdu.doc', 'application/msword;charset=utf-8');
-      showToast('Đã xuất Bản Đặc Tả Ma trận Công văn 7991 ra file Word (.doc)!', 'success');
+      const landscapeDoc = buildWordDocumentHtml('BẢN ĐẶC TẢ MA TRẬN CÔNG VĂN 7991/BGDĐT', 'Phụ lục II — 100% Trắc nghiệm 3 phần — TechMathEdu 2027', html)
+        .replace('@page { size: A4; margin: 1.8cm 1.8cm 1.8cm 2.0cm; }', '@page { size: A4 landscape; margin: 1.4cm 1.5cm; }');
+      downloadTextBlob('\ufeff' + landscapeDoc, 'Phu-Luc-II-Ban-Dac-Ta-7991-TechMathEdu.doc', 'application/msword;charset=utf-8');
+      showToast('Đã xuất Bản Đặc Tả Phụ lục II Công văn 7991 ra file Word A4 ngang (.doc)!', 'success');
     }
 
-    function exportMatrix7991ToLatex(rows, weights, summary) {
+    function exportMatrix7991ToLatex(rows, weights, summary, p2Mode) {
       const w = weights || { p1: 0.25, p2: 1.0, p3: 0.5 };
+      const p2Unit = p2Mode === 'item' ? (w.p2 / 4) : w.p2;
       const escTex = (t) => String(t || '').replace(/([&#%_$])/g, '\\$1');
+      const p1Pts = summary.sumP1 * w.p1, p2Pts = summary.sumP2 * p2Unit, p3Pts = summary.sumP3 * w.p3;
+      const [pctP1, pctP2, pctP3] = computeExactPercentages([p1Pts, p2Pts, p3Pts]);
       const lines = [
-        '\\documentclass[12pt,a4paper,landscape]{article}',
+        '\\documentclass[11pt,a4paper,landscape]{article}',
         '\\usepackage[utf8]{vietnam}',
         '\\usepackage{array,multirow,booktabs}',
-        '\\usepackage[margin=1.5cm]{geometry}',
+        '\\usepackage[margin=1.2cm]{geometry}',
         '\\begin{document}',
-        '\\begin{center}\\textbf{\\Large MA TRẬN ĐỀ KIỂM TRA CHUẨN CÔNG VĂN 7991/BGDĐT}\\\\',
-        '\\textit{100\\% Trắc nghiệm 3 phần (Không Tự luận) — TechMathEdu 2027}\\end{center}',
-        '\\renewcommand{\\arraystretch}{1.35}',
-        '\\begin{tabular}{|c|l|c|c|c|c|c|c|c|c|c|c|c|c|}',
+        '\\begin{center}\\textbf{\\Large KHUNG MA TRẬN ĐỀ KIỂM TRA CHUẨN CÔNG VĂN 7991/BGDĐT}\\\\',
+        '\\textit{Phụ lục I — 100\\% Trắc nghiệm 3 phần — TechMathEdu 2027}\\end{center}',
+        '\\renewcommand{\\arraystretch}{1.3}',
+        '\\resizebox{\\textwidth}{!}{%',
+        '\\begin{tabular}{|c|l|l|c|c|c|c|c|c|c|c|c|c|c|c|c|}',
         '\\hline',
-        `\\multirow{2}{*}{\\textbf{TT}} & \\multirow{2}{*}{\\textbf{Chuyên đề}} & \\multicolumn{3}{c|}{\\textbf{Phần I (${w.p1}đ)}} & \\multicolumn{3}{c|}{\\textbf{Phần II (${w.p2}đ)}} & \\multicolumn{3}{c|}{\\textbf{Phần III (${w.p3}đ)}} & \\multirow{2}{*}{\\textbf{Câu}} & \\multirow{2}{*}{\\textbf{Điểm}} & \\multirow{2}{*}{\\textbf{\\%}} \\\\`,
-        '\\cline{3-11}',
-        ' & & N & H & V & N & H & V & N & H & V & & & \\\\',
+        '\\multirow{3}{*}{\\textbf{TT}} & \\multirow{3}{*}{\\textbf{Chủ đề / Chương}} & \\multirow{3}{*}{\\textbf{Nội dung / Đơn vị kiến thức}} & \\multicolumn{9}{c|}{\\textbf{Mức độ đánh giá (TNKQ)}} & \\multicolumn{3}{c|}{\\textbf{Tổng}} & \\multirow{3}{*}{\\textbf{Tỉ lệ \\%}} \\\\',
+        '\\cline{4-15}',
+        ` & & & \\multicolumn{3}{c|}{\\textbf{Phần I (${w.p1}đ)}} & \\multicolumn{3}{c|}{\\textbf{Phần II (${p2Unit.toFixed(2)}đ)}} & \\multicolumn{3}{c|}{\\textbf{Phần III (${w.p3}đ)}} & \\multirow{2}{*}{\\textbf{B}} & \\multirow{2}{*}{\\textbf{H}} & \\multirow{2}{*}{\\textbf{VD}} & \\\\`,
+        '\\cline{4-12}',
+        ' & & & B & H & VD & B & H & VD & B & H & VD & & & & \\\\',
         '\\hline'
       ];
-      rows.forEach((r, idx) => {
-        const rQ = (r.p1N||0)+(r.p1H||0)+(r.p1V||0)+(r.p2N||0)+(r.p2H||0)+(r.p2V||0)+(r.p3N||0)+(r.p3H||0)+(r.p3V||0);
-        const rPts = ((r.p1N||0)+(r.p1H||0)+(r.p1V||0))*w.p1 + ((r.p2N||0)+(r.p2H||0)+(r.p2V||0))*w.p2 + ((r.p3N||0)+(r.p3H||0)+(r.p3V||0))*w.p3;
+      (rows || []).forEach((r, idx) => {
+        const chap = r.chapter || inferChapterFromTopic(r.topic);
+        const rN = (r.p1N||0)+(r.p2N||0)+(r.p3N||0), rH = (r.p1H||0)+(r.p2H||0)+(r.p3H||0), rV = (r.p1V||0)+(r.p2V||0)+(r.p3V||0);
+        const rPts = ((r.p1N||0)+(r.p1H||0)+(r.p1V||0))*w.p1 + ((r.p2N||0)+(r.p2H||0)+(r.p2V||0))*p2Unit + ((r.p3N||0)+(r.p3H||0)+(r.p3V||0))*w.p3;
         const rPct = summary.totPts > 0 ? ((rPts / summary.totPts) * 100).toFixed(1) : '0.0';
-        lines.push(`${idx+1} & ${escTex(r.topic)} & ${r.p1N||0} & ${r.p1H||0} & ${r.p1V||0} & ${r.p2N||0} & ${r.p2H||0} & ${r.p2V||0} & ${r.p3N||0} & ${r.p3H||0} & ${r.p3V||0} & ${rQ} & ${rPts.toFixed(2)} & ${rPct}\\% \\\\ \\hline`);
+        lines.push(`${idx+1} & ${escTex(chap)} & ${escTex(r.topic)} & ${r.p1N||0} & ${r.p1H||0} & ${r.p1V||0} & ${r.p2N||0} & ${r.p2H||0} & ${r.p2V||0} & ${r.p3N||0} & ${r.p3H||0} & ${r.p3V||0} & ${rN} & ${rH} & ${rV} & ${rPct}\\% \\\\ \\hline`);
       });
-      lines.push(`\\multicolumn{2}{|c|}{\\textbf{TỔNG CỘNG}} & \\textbf{${summary.totP1N}} & \\textbf{${summary.totP1H}} & \\textbf{${summary.totP1V}} & \\textbf{${summary.totP2N}} & \\textbf{${summary.totP2H}} & \\textbf{${summary.totP2V}} & \\textbf{${summary.totP3N}} & \\textbf{${summary.totP3H}} & \\textbf{${summary.totP3V}} & \\textbf{${summary.sumAllQ}} & \\textbf{${summary.totPts.toFixed(2)}} & \\textbf{100\\%} \\\\ \\hline`);
-      lines.push('\\end{tabular}', '');
-      lines.push(`\\vspace{0.5cm}\\noindent\\textbf{Tỉ lệ nhận thức (theo điểm):} Biết (N): ${summary.pctPtsN}\\% — Hiểu (H): ${summary.pctPtsH}\\% — Vận dụng (V): ${summary.pctPtsV}\\%.`);
-      lines.push('\\end{document}');
-      downloadTextBlob(lines.join('\n'), 'Ma-Tran-7991-TechMathEdu.tex', 'text/plain;charset=utf-8');
-      showToast('Đã xuất Ma trận Công văn 7991 ra file LaTeX (.tex)!', 'success');
+      lines.push(`\\multicolumn{3}{|c|}{\\textbf{Tổng số câu / lệnh hỏi}} & \\textbf{${summary.totP1N}} & \\textbf{${summary.totP1H}} & \\textbf{${summary.totP1V}} & \\textbf{${summary.totP2N}} & \\textbf{${summary.totP2H}} & \\textbf{${summary.totP2V}} & \\textbf{${summary.totP3N}} & \\textbf{${summary.totP3H}} & \\textbf{${summary.totP3V}} & \\textbf{${summary.cntN}} & \\textbf{${summary.cntH}} & \\textbf{${summary.cntV}} & \\textbf{${summary.sumAllQ}} \\\\ \\hline`);
+      lines.push(`\\multicolumn{3}{|c|}{\\textbf{Tổng số điểm}} & \\multicolumn{3}{c|}{\\textbf{${p1Pts.toFixed(2)}}} & \\multicolumn{3}{c|}{\\textbf{${p2Pts.toFixed(2)}}} & \\multicolumn{3}{c|}{\\textbf{${p3Pts.toFixed(2)}}} & \\textbf{${summary.ptsN.toFixed(2)}} & \\textbf{${summary.ptsH.toFixed(2)}} & \\textbf{${summary.ptsV.toFixed(2)}} & \\textbf{${summary.totPts.toFixed(2)}} \\\\ \\hline`);
+      lines.push(`\\multicolumn{3}{|c|}{\\textbf{Tỉ lệ \\%}} & \\multicolumn{3}{c|}{\\textbf{${pctP1}\\%}} & \\multicolumn{3}{c|}{\\textbf{${pctP2}\\%}} & \\multicolumn{3}{c|}{\\textbf{${pctP3}\\%}} & \\textbf{${summary.pctPtsN}\\%} & \\textbf{${summary.pctPtsH}\\%} & \\textbf{${summary.pctPtsV}\\%} & \\textbf{100\\%} \\\\ \\hline`);
+      lines.push('\\end{tabular}}', '\\end{document}');
+      downloadTextBlob(lines.join('\n'), 'Phu-Luc-I-Ma-Tran-7991-TechMathEdu.tex', 'text/plain;charset=utf-8');
+      showToast('Đã xuất Ma trận Phụ lục I Công văn 7991 ra file LaTeX (.tex)!', 'success');
     }
 
     function parseExTestTexToBankItems(texText) {
@@ -4599,15 +4617,35 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       }
 
       const visFlags = getExamVisibilityFlags(es);
+      if (!es.flagged || typeof es.flagged !== 'object') es.flagged = {};
+      if (!es.viewMode) es.viewMode = state.settings.defaultExamViewMode || 'full';
+      if (typeof es.currentQIdx !== 'number' || es.currentQIdx < 0 || es.currentQIdx >= es.questions.length) es.currentQIdx = 0;
+      if (!es.activeSectionPart) es.activeSectionPart = (es.questions[0] && es.questions[0].part) ? es.questions[0].part : 1;
+      if (!es.omrFilter) es.omrFilter = 'all';
+
       const answeredCount = es.questions.filter((q, i) => isQuestionAnswered(q, es.answers[i])).length;
+      const flaggedCount = es.questions.filter((_, i) => !!es.flagged[i]).length;
+      const pctDone = es.questions.length ? Math.round((answeredCount / es.questions.length) * 100) : 0;
+
+      const passesOmrFilter = (q, i) => {
+        if (es.omrFilter === 'unanswered') return !isQuestionAnswered(q, es.answers[i]);
+        if (es.omrFilter === 'flagged') return !!es.flagged[i];
+        return true;
+      };
+
       const makePaletteBtn = (q, i) => {
+        if (!passesOmrFilter(q, i)) return '';
         const done = isQuestionAnswered(q, es.answers[i]);
+        const isFl = !!es.flagged[i];
+        const isCur = (es.viewMode === 'single' && es.currentQIdx === i);
         let cls = done ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
         if (es.submitted && visFlags.showAnswer) {
           cls = isQuestionCorrect(q, es.answers[i]) ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-rose-600 text-white border-rose-600';
         }
+        const curRing = isCur ? ' ring-2 ring-indigo-500 ring-offset-1 dark:ring-offset-slate-900' : '';
+        const flagBadge = isFl ? '<span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 border border-white dark:border-slate-900"></span>' : '';
         const lbl = q.partIdx ? q.partIdx : (i + 1);
-        return `<button type="button" data-jump-q="examQ_${i}" class="js-jump-exam-q w-9 h-9 rounded-xl border text-xs font-extrabold shrink-0 ${cls}">${lbl}</button>`;
+        return `<button type="button" data-jump-q="examQ_${i}" data-qidx="${i}" data-qpart="${q.part || 1}" class="js-jump-exam-q relative w-9 h-9 rounded-xl border text-xs font-extrabold shrink-0 ${cls}${curRing}">${lbl}${flagBadge}</button>`;
       };
 
       const hasParts = es.questions.some(q => q.part);
@@ -4616,35 +4654,109 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         const p1 = es.questions.map((q, i) => ({ q, i })).filter(x => x.q.part === 1);
         const p2 = es.questions.map((q, i) => ({ q, i })).filter(x => x.q.part === 2);
         const p3 = es.questions.map((q, i) => ({ q, i })).filter(x => x.q.part === 3);
+        const p1Btns = p1.map(x => makePaletteBtn(x.q, x.i)).join('');
+        const p2Btns = p2.map(x => makePaletteBtn(x.q, x.i)).join('');
+        const p3Btns = p3.map(x => makePaletteBtn(x.q, x.i)).join('');
         desktopPaletteHtml = `
           <div class="space-y-3">
-            ${p1.length ? `<div><div class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 mb-1.5">Phần I — Trắc nghiệm (${p1.length} câu)</div><div class="grid grid-cols-6 gap-1.5">${p1.map(x => makePaletteBtn(x.q, x.i)).join('')}</div></div>` : ''}
-            ${p2.length ? `<div><div class="text-[11px] font-extrabold text-violet-600 dark:text-violet-400 mb-1.5">Phần II — Đúng / Sai (${p2.length} câu)</div><div class="grid grid-cols-4 gap-1.5">${p2.map(x => makePaletteBtn(x.q, x.i)).join('')}</div></div>` : ''}
-            ${p3.length ? `<div><div class="text-[11px] font-extrabold text-amber-600 dark:text-amber-400 mb-1.5">Phần III — Trả lời ngắn (${p3.length} câu)</div><div class="grid grid-cols-6 gap-1.5">${p3.map(x => makePaletteBtn(x.q, x.i)).join('')}</div></div>` : ''}
+            ${p1Btns ? `<div><div class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 mb-1.5">Phần I — Trắc nghiệm (${p1.length} câu)</div><div class="grid grid-cols-6 gap-1.5">${p1Btns}</div></div>` : ''}
+            ${p2Btns ? `<div><div class="text-[11px] font-extrabold text-violet-600 dark:text-violet-400 mb-1.5">Phần II — Đúng / Sai (${p2.length} câu)</div><div class="grid grid-cols-4 gap-1.5">${p2Btns}</div></div>` : ''}
+            ${p3Btns ? `<div><div class="text-[11px] font-extrabold text-amber-600 dark:text-amber-400 mb-1.5">Phần III — Trả lời ngắn (${p3.length} câu)</div><div class="grid grid-cols-6 gap-1.5">${p3Btns}</div></div>` : ''}
+            ${(!p1Btns && !p2Btns && !p3Btns) ? '<div class="text-xs text-slate-400 py-3 text-center">Không có câu nào thuộc bộ lọc này</div>' : ''}
           </div>
         `;
       } else {
-        desktopPaletteHtml = `<div class="grid grid-cols-5 gap-2">${es.questions.map((q, i) => makePaletteBtn(q, i)).join('')}</div>`;
+        const allBtns = es.questions.map((q, i) => makePaletteBtn(q, i)).join('');
+        desktopPaletteHtml = allBtns ? `<div class="grid grid-cols-5 gap-2">${allBtns}</div>` : '<div class="text-xs text-slate-400 py-3 text-center">Không có câu nào thuộc bộ lọc này</div>';
       }
 
-      const mobilePaletteHtml = es.questions.map((q, i) => makePaletteBtn(q, i)).join('');
+      const mobilePaletteHtml = es.questions.map((q, i) => makePaletteBtn(q, i)).join('') || '<span class="text-xs text-slate-400">Trống</span>';
+
+      const wrapCardWithFlag = (q, i) => {
+        const isFl = !!es.flagged[i];
+        return `
+          <div class="relative">
+            ${!es.submitted ? `
+              <div class="flex justify-end mb-1">
+                <button type="button" data-flag-q="${i}" class="js-flag-exam-q px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isFl ? 'bg-amber-500 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-amber-600'}">${isFl ? 'Đã cắm cờ xem lại' : 'Cắm cờ xem lại'}</button>
+              </div>
+            ` : ''}
+            ${renderInteractiveQuestionCard(q, i, 'exam')}
+          </div>
+        `;
+      };
 
       let questionsColumnHtml = '';
-      let lastPart = 0;
-      es.questions.forEach((q, i) => {
-        if (hasParts && q.part && q.part !== lastPart) {
-          lastPart = q.part;
-          const pTitle = q.part === 1
-            ? 'PHẦN I — CÂU TRẮC NGHIỆM NHIỀU PHƯƠNG ÁN LỰA CHỌN (12 CÂU)'
-            : q.part === 2
-              ? 'PHẦN II — CÂU TRẮC NGHIỆM ĐÚNG SAI (4 CÂU)'
-              : 'PHẦN III — CÂU TRẮC NGHIỆM TRẢ LỜI NGẮN (6 CÂU)';
-          questionsColumnHtml += `
-            <div class="px-4 py-2.5 rounded-xl bg-sapphire-900 text-white text-xs sm:text-sm font-black tracking-wide shadow-sm">${pTitle}</div>
-          `;
-        }
-        questionsColumnHtml += renderInteractiveQuestionCard(q, i, 'exam');
-      });
+      if (es.viewMode === 'single' && es.questions.length) {
+        const ci = es.currentQIdx;
+        const cq = es.questions[ci];
+        questionsColumnHtml = `
+          <div class="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div class="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">Đang làm Câu ${ci + 1} / ${es.questions.length} (${pctDone}% hoàn thành)</div>
+            <div class="flex-1 max-w-[200px] h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div class="h-full bg-indigo-600 transition-all" style="width:${pctDone}%"></div></div>
+            <div class="text-[10px] text-slate-400 hidden sm:block">Phím tắt: ← → chuyển câu | A-D chọn | F cắm cờ</div>
+          </div>
+          ${wrapCardWithFlag(cq, ci)}
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <button id="btnExamPrevQ" type="button" ${ci <= 0 ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-extrabold disabled:opacity-40 hover:bg-slate-50">← Câu trước</button>
+            <button id="btnExamNextQ" type="button" ${ci >= es.questions.length - 1 ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold disabled:opacity-40 shadow">Câu tiếp theo →</button>
+          </div>
+        `;
+      } else if (es.viewMode === 'section' && hasParts) {
+        const partsPresent = [1, 2, 3].filter(p => es.questions.some(q => q.part === p));
+        if (!partsPresent.includes(es.activeSectionPart)) es.activeSectionPart = partsPresent[0] || 1;
+        const secTabs = partsPresent.map(p => {
+          const pItems = es.questions.map((q, i) => ({ q, i })).filter(x => x.q.part === p);
+          const pDone = pItems.filter(x => isQuestionAnswered(x.q, es.answers[x.i])).length;
+          const lbl = p === 1 ? 'Phần I — Trắc nghiệm' : p === 2 ? 'Phần II — Đúng/Sai' : 'Phần III — Trả lời ngắn';
+          const act = es.activeSectionPart === p;
+          return `<button type="button" data-sec-part="${p}" class="js-exam-sec-tab px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${act ? 'bg-indigo-600 text-white shadow' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}">${lbl} (${pDone}/${pItems.length})</button>`;
+        }).join('');
+        questionsColumnHtml = `<div class="flex flex-wrap items-center gap-2">${secTabs}</div>`;
+        es.questions.forEach((q, i) => {
+          if ((q.part || 1) === es.activeSectionPart) questionsColumnHtml += wrapCardWithFlag(q, i);
+        });
+      } else {
+        let lastPart = 0;
+        es.questions.forEach((q, i) => {
+          if (hasParts && q.part && q.part !== lastPart) {
+            lastPart = q.part;
+            const pCount = es.questions.filter(x => x.part === q.part).length;
+            const pTitle = q.part === 1
+              ? `PHẦN I — CÂU TRẮC NGHIỆM NHIỀU PHƯƠNG ÁN LỰA CHỌN (${pCount} CÂU)`
+              : q.part === 2
+                ? `PHẦN II — CÂU TRẮC NGHIỆM ĐÚNG SAI (${pCount} CÂU)`
+                : `PHẦN III — CÂU TRẮC NGHIỆM TRẢ LỜI NGẮN (${pCount} CÂU)`;
+            questionsColumnHtml += `<div class="px-4 py-2.5 rounded-xl bg-sapphire-900 text-white text-xs sm:text-sm font-black tracking-wide shadow-sm">${pTitle}</div>`;
+          }
+          questionsColumnHtml += wrapCardWithFlag(q, i);
+        });
+      }
+
+      const modeBarHtml = `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-extrabold text-slate-500 px-1">Chế độ làm bài:</span>
+            ${[
+              ['full', 'Hiện tất cả câu'],
+              ['single', 'Từng câu tập trung'],
+              ...(hasParts ? [['section', 'Chia theo từng Phần']] : [])
+            ].map(([mKey, mLbl]) => `<button type="button" data-exam-mode="${mKey}" class="js-exam-mode-btn px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${es.viewMode === mKey ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'}">${mLbl}</button>`).join('')}
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btnToggleScratchpad" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${es.showScratchpad ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'}">Bảng nháp nhanh</button>
+          </div>
+        </div>
+        ${es.showScratchpad ? `
+          <div class="bg-amber-50/80 dark:bg-amber-950/30 rounded-2xl border border-amber-300 dark:border-amber-800 p-3 space-y-1.5">
+            <div class="flex items-center justify-between text-xs font-extrabold text-amber-900 dark:text-amber-200">
+              <span>Bảng nháp nhanh trong phòng thi (tự động lưu nháp)</span>
+              <button id="btnClearScratchpad" type="button" class="text-[11px] underline">Xóa nháp</button>
+            </div>
+            <textarea id="txtExamScratchpad" rows="3" placeholder="Ghi chú tính nhẩm, công thức, loại trừ đáp án ngay tại đây mà không cần rời toàn màn hình..." class="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs">${escapeHtml(es.scratchpad || '')}</textarea>
+          </div>
+        ` : ''}
+      `;
 
       return `
         ${renderExamHeaderBar(es)}
@@ -4660,6 +4772,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
           <!-- Questions Column -->
           <div class="lg:col-span-8 space-y-4">
+            ${modeBarHtml}
             ${(!es.submitted && state.settings.autoFullscreen !== false && !document.fullscreenElement) ? `
               <div class="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 flex flex-wrap items-center justify-between gap-2">
                 <div class="text-xs font-bold text-amber-900 dark:text-amber-200">Khuyến cáo: Hãy duy trì chế độ <b>Toàn màn hình</b> và không chuyển tab trình duyệt trong khi làm bài!</div>
@@ -4703,8 +4816,14 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 </div>
                 ${!es.submitted ? `<span id="examClock" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 font-black text-base shrink-0">${mins}:${secs}</span>` : (visFlags.showScore ? `<span class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-700 font-black text-base shrink-0">${es.score.toFixed(2)}đ</span>` : `<span class="px-3 py-1.5 rounded-xl bg-indigo-100 text-indigo-700 font-black text-xs shrink-0">Đã nộp</span>`)}
               </div>
-              <div>
-                <div class="text-xs font-bold text-slate-500 mb-2">Bản đồ câu hỏi — Đã làm ${answeredCount}/${es.questions.length}</div>
+              <div class="space-y-2">
+                <div class="flex items-center justify-between text-xs font-bold text-slate-500">
+                  <span>Bản đồ câu hỏi (${answeredCount}/${es.questions.length})</span>
+                  ${flaggedCount > 0 ? `<span class="text-amber-600 font-extrabold">${flaggedCount} cắm cờ</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-[11px] font-bold">
+                  ${[['all', 'Tất cả'], ['unanswered', `Chưa làm (${es.questions.length - answeredCount})`], ['flagged', `Cắm cờ (${flaggedCount})`]].map(([fk, fl]) => `<button type="button" data-omr-filter="${fk}" class="js-omr-filter flex-1 py-1 rounded-lg transition ${es.omrFilter === fk ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm' : 'text-slate-500'}">${fl}</button>`).join('')}
+                </div>
                 ${desktopPaletteHtml}
               </div>
               ${!es.submitted ? `
@@ -4774,7 +4893,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       if (metaBox) qObj.figure = Object.assign({ hasFigure: true }, metaBox);
     }
 
-    function renderAdminQuestionBankTabHtml() {
+    function getFilteredQuestionBankItems() {
       const bank = ensureQuestionBankSynced();
       const gF = state.bankFilterGrade || 'all';
       const sF = state.bankFilterSubj || 'all';
@@ -4783,10 +4902,6 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       const tF = state.bankFilterTopic || 'all';
       const qF = (state.bankFilterQuery || '').trim().toLowerCase();
       const onlyIssues = !!state.bankOnlyIssues;
-      const selectedSet = new Set(state.bankSelectedIds || []);
-      const deletedCount = Array.isArray(state.portalData && state.portalData.deletedBankIds) ? state.portalData.deletedBankIds.length : 0;
-
-      // Detect duplicates & invalid exId
       const stemFreq = {};
       bank.forEach(b => {
         const key = stripHtmlAndTex(b.question || b.stem || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120);
@@ -4798,9 +4913,6 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         const dup = key && stemFreq[key] > 1;
         return { badId, dup, hasIssue: badId || dup };
       };
-      const totalIssues = bank.filter(b => isItemIssue(b).hasIssue).length;
-      const allTopics = Array.from(new Set(bank.map(b => b.topic).filter(Boolean))).sort();
-
       const filtered = bank.filter(b => {
         if (gF !== 'all' && String(b.grade) !== gF) return false;
         if (sF !== 'all' && String(b.subj || 'D') !== sF) return false;
@@ -4811,12 +4923,127 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         if (qF && !`${b.exId} ${b.topic} ${b.sourceLabel || ''} ${stripHtmlAndTex(b.question || b.stem || '')}`.toLowerCase().includes(qF)) return false;
         return true;
       });
+      return { bank, filtered, isItemIssue, totalIssues: bank.filter(b => isItemIssue(b).hasIssue).length };
+    }
 
+    function renderBankTableRowsAndPaginationHtml() {
+      const { filtered, isItemIssue } = getFilteredQuestionBankItems();
+      const pageSize = Number(state.bankPageSize || 20);
+      const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+      const curPage = Math.max(1, Math.min(totalPages, Number(state.bankPage || 1)));
+      state.bankPage = curPage;
+      const slice = filtered.slice((curPage - 1) * pageSize, curPage * pageSize);
+      const selectedSet = new Set(state.bankSelectedIds || []);
+
+      const rowsHtml = slice.map(b => {
+        const iss = isItemIssue(b);
+        const isDelConfirm = state.bankDeleteConfirmId === b.bankId;
+        return `
+        <tr class="${iss.hasIssue ? 'bg-rose-50/60 dark:bg-rose-950/20' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}">
+          <td class="px-2 py-2 text-center">
+            <input type="checkbox" data-bank-id="${escapeHtml(b.bankId)}" ${selectedSet.has(b.bankId) ? 'checked' : ''} class="js-bank-select rounded">
+          </td>
+          <td class="px-2 py-2">
+            <input type="text" data-bank-id="${escapeHtml(b.bankId)}" value="${escapeHtml(b.exId)}" class="js-bank-exid w-28 px-2 py-1 rounded-lg border ${iss.badId ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/40' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800'} font-mono font-bold text-[11px] text-indigo-700 dark:text-indigo-300">
+            ${iss.badId ? '<div class="text-[9px] font-bold text-rose-600 mt-0.5">Sai chuẩn ex.sty</div>' : ''}
+          </td>
+          <td class="px-2 py-2">
+            <select data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-level px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-[11px]">
+              <option value="N" ${b.level === 'N' ? 'selected' : ''}>N (Biết)</option>
+              <option value="H" ${b.level === 'H' ? 'selected' : ''}>H (Hiểu)</option>
+              <option value="V" ${b.level === 'V' ? 'selected' : ''}>V (Vận dụng)</option>
+            </select>
+          </td>
+          <td class="px-2 py-2 font-semibold text-slate-700 dark:text-slate-300">
+            <div class="text-xs">${escapeHtml(b.topic)}</div>
+            <div class="text-[10px] text-slate-400">Lớp ${escapeHtml(String(b.grade || '12'))} | Phần ${b.part} | ${escapeHtml(b.sourceLabel || '')}</div>
+          </td>
+          <td class="px-2 py-2 text-slate-800 dark:text-slate-200">
+            <div class="line-clamp-2">${escapeHtml(stripHtmlAndTex(b.question || b.stem || '').slice(0, 160))}</div>
+            ${iss.dup ? '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[9px] font-extrabold">Trùng nội dung</span>' : ''}
+          </td>
+          <td class="px-2 py-2 text-right whitespace-nowrap">
+            <button type="button" data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-preview-btn px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 font-bold text-[11px] mr-1">Xem</button>
+            <button type="button" data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-edit-btn px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] mr-1">Sửa</button>
+            <button type="button" data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-dup-btn px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] mr-1">Nhân bản</button>
+            <button type="button" data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-del-btn px-2 py-1 rounded-lg ${isDelConfirm ? 'bg-rose-600 text-white' : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'} font-bold text-[11px]">${isDelConfirm ? 'Xác nhận?' : 'Xóa'}</button>
+          </td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Không tìm thấy câu hỏi phù hợp với bộ lọc hiện tại.</td></tr>';
+
+      const pagHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
+          <div class="text-slate-500 font-semibold">Hiển thị <b>${slice.length}</b> / <b>${filtered.length}</b> câu phù hợp (Trang ${curPage}/${totalPages})</div>
+          <div class="flex items-center gap-1.5">
+            <select id="selBankPageSize" class="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-xs">
+              ${[20, 50, 100].map(sz => `<option value="${sz}" ${pageSize === sz ? 'selected' : ''}>${sz} câu / trang</option>`).join('')}
+            </select>
+            <button id="btnBankPrevPage" type="button" ${curPage <= 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 font-bold disabled:opacity-40">← Trước</button>
+            <button id="btnBankNextPage" type="button" ${curPage >= totalPages ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 font-bold disabled:opacity-40">Sau →</button>
+          </div>
+        </div>
+      `;
+      return { rowsHtml, pagHtml, filteredCount: filtered.length, totalPages };
+    }
+
+    function renderAdminQuestionBankTabHtml() {
+      const { bank, filtered, totalIssues } = getFilteredQuestionBankItems();
+      const gF = state.bankFilterGrade || 'all';
+      const sF = state.bankFilterSubj || 'all';
+      const lF = state.bankFilterLevel || 'all';
+      const pF = state.bankFilterPart || 'all';
+      const tF = state.bankFilterTopic || 'all';
+      const onlyIssues = !!state.bankOnlyIssues;
+      const selectedSet = new Set(state.bankSelectedIds || []);
+      const deletedCount = Array.isArray(state.portalData && state.portalData.deletedBankIds) ? state.portalData.deletedBankIds.length : 0;
+      const allTopics = Array.from(new Set(bank.map(b => b.topic).filter(Boolean))).sort();
       const allFilteredSelected = filtered.length > 0 && filtered.every(b => selectedSet.has(b.bankId));
       const cntN = filtered.filter(b => b.level === 'N').length;
       const cntH = filtered.filter(b => b.level === 'H').length;
       const cntV = filtered.filter(b => b.level === 'V').length;
       const [pctN, pctH, pctV] = computeExactPercentages([cntN, cntH, cntV]);
+      const { rowsHtml, pagHtml } = renderBankTableRowsAndPaginationHtml();
+
+      const activeChips = [];
+      if (gF !== 'all') activeChips.push(`Lớp ${gF}`);
+      if (sF !== 'all') activeChips.push(`Phân môn ${sF}`);
+      if (lF !== 'all') activeChips.push(`Mức ${lF}`);
+      if (pF !== 'all') activeChips.push(`Phần ${pF}`);
+      if (tF !== 'all') activeChips.push(tF);
+      if (onlyIssues) activeChips.push('Chỉ ID lỗi / Trùng');
+      if ((state.bankFilterQuery || '').trim()) activeChips.push(`Từ khóa: "${state.bankFilterQuery.trim()}"`);
+
+      const treeItemBtn = (key, val, label, count, active) => `
+        <button type="button" data-tree-key="${key}" data-tree-val="${escapeHtml(val)}" class="js-bank-tree-btn w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-left text-xs font-bold transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+          <span class="truncate">${escapeHtml(label)}</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] ${active ? 'bg-white/20 text-white' : 'bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}">${count}</span>
+        </button>
+      `;
+
+      // Quick Preview Modal
+      let previewModalHtml = '';
+      if (state.bankPreviewItem) {
+        const pv = state.bankPreviewItem;
+        previewModalHtml = `
+          <div class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 w-full max-w-2xl max-h-[88vh] overflow-y-auto shadow-2xl p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-mono text-xs font-extrabold">${escapeHtml(pv.exId || '')}</span>
+                  <span class="text-xs font-extrabold">${escapeHtml(pv.topic || '')}</span>
+                </div>
+                <button id="btnCloseBankPreview" type="button" class="px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold">Đóng</button>
+              </div>
+              <div class="text-sm leading-relaxed">${formatQuestionStemHtml(pv.question || pv.stem || '', !!pv.image)}</div>
+              ${pv.image ? `<div>${renderFigureBlock(pv.image, pv.exId || 'Hình vẽ')}</div>` : ''}
+              ${pv.type === 'mcq' && pv.options ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">${['A','B','C','D'].map(k => `<div class="p-2 rounded-xl border ${pv.answer === k ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 font-extrabold' : 'border-slate-200 dark:border-slate-700'}"><b>${k}.</b> ${pv.options[k] || ''}</div>`).join('')}</div>` : ''}
+              ${pv.type === 'tf' && Array.isArray(pv.subItems) ? `<div class="space-y-1.5 text-xs">${pv.subItems.map((st, si) => `<div class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 flex justify-between gap-2"><span><b>${['a','b','c','d'][si]})</b> ${st.text || ''}</span><span class="font-extrabold ${st.answer ? 'text-emerald-600' : 'text-rose-600'}">${st.answer ? 'Đúng' : 'Sai'}</span></div>`).join('')}</div>` : ''}
+              ${pv.type === 'short' ? `<div class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">Đáp án ngắn: ${escapeHtml(String(pv.answer || ''))}</div>` : ''}
+              ${pv.solution ? `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs leading-relaxed"><b>Lời giải:</b> ${formatQuestionStemHtml(pv.solution)}</div>` : ''}
+            </div>
+          </div>
+        `;
+      }
 
       // Modal for Add / Edit Question
       let editorModalHtml = '';
@@ -4826,7 +5053,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           topic: allTopics[0] || 'Ứng dụng đạo hàm & Khảo sát hàm số',
           exId: '[2D1N1-1]', question: '', options: { A: '', B: '', C: '', D: '' }, answer: 'A',
           subItems: [{ text: '', answer: true }, { text: '', answer: false }, { text: '', answer: true }, { text: '', answer: false }],
-          solution: ''
+          solution: '', tikzCode: ''
         };
         const isEdit = !!ed.bankId;
         const idValid = EX_ID_REGEX.test(normalizeExIdInput(ed.exId));
@@ -4841,42 +5068,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 <button id="btnCloseBankEditor" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold">Đóng</button>
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                <div>
-                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Phần thi</label>
-                  <select id="edBankPart" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                    <option value="1" ${Number(ed.part) === 1 ? 'selected' : ''}>Phần I (MCQ)</option>
-                    <option value="2" ${Number(ed.part) === 2 ? 'selected' : ''}>Phần II (Đ/S)</option>
-                    <option value="3" ${Number(ed.part) === 3 ? 'selected' : ''}>Phần III (Ngắn)</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Lớp</label>
-                  <select id="edBankGrade" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                    <option value="12" ${String(ed.grade) === '12' ? 'selected' : ''}>Lớp 12 (2)</option>
-                    <option value="11" ${String(ed.grade) === '11' ? 'selected' : ''}>Lớp 11 (1)</option>
-                    <option value="10" ${String(ed.grade) === '10' ? 'selected' : ''}>Lớp 10 (0)</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Phân môn</label>
-                  <select id="edBankSubj" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                    <option value="D" ${ed.subj === 'D' ? 'selected' : ''}>D — Đại số / GT</option>
-                    <option value="H" ${ed.subj === 'H' ? 'selected' : ''}>H — Hình học</option>
-                    <option value="X" ${ed.subj === 'X' ? 'selected' : ''}>X — Xác suất / TK</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Mức độ</label>
-                  <select id="edBankLevel" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                    <option value="N" ${ed.level === 'N' ? 'selected' : ''}>N — Biết</option>
-                    <option value="H" ${ed.level === 'H' ? 'selected' : ''}>H — Hiểu</option>
-                    <option value="V" ${ed.level === 'V' ? 'selected' : ''}>V — Vận dụng</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Map ID ex.sty ${idValid ? '✓' : '⚠'}</label>
-                  <input id="edBankExId" type="text" value="${escapeHtml(ed.exId || '[2D1N1-1]')}" class="w-full px-2.5 py-1.5 rounded-lg border ${idValid ? 'border-indigo-300 dark:border-indigo-700' : 'border-rose-500'} bg-white dark:bg-slate-800 text-xs font-mono font-bold text-indigo-700 dark:text-indigo-300">
-                </div>
+                <div><label class="block text-[10px] font-bold text-slate-500 mb-1">Phần thi</label><select id="edBankPart" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"><option value="1" ${Number(ed.part) === 1 ? 'selected' : ''}>Phần I (MCQ)</option><option value="2" ${Number(ed.part) === 2 ? 'selected' : ''}>Phần II (Đ/S)</option><option value="3" ${Number(ed.part) === 3 ? 'selected' : ''}>Phần III (Ngắn)</option></select></div>
+                <div><label class="block text-[10px] font-bold text-slate-500 mb-1">Lớp</label><select id="edBankGrade" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"><option value="12" ${String(ed.grade) === '12' ? 'selected' : ''}>Lớp 12 (2)</option><option value="11" ${String(ed.grade) === '11' ? 'selected' : ''}>Lớp 11 (1)</option><option value="10" ${String(ed.grade) === '10' ? 'selected' : ''}>Lớp 10 (0)</option></select></div>
+                <div><label class="block text-[10px] font-bold text-slate-500 mb-1">Phân môn</label><select id="edBankSubj" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"><option value="D" ${ed.subj === 'D' ? 'selected' : ''}>D — Đại số / GT</option><option value="H" ${ed.subj === 'H' ? 'selected' : ''}>H — Hình học</option><option value="X" ${ed.subj === 'X' ? 'selected' : ''}>X — Xác suất / TK</option></select></div>
+                <div><label class="block text-[10px] font-bold text-slate-500 mb-1">Mức độ</label><select id="edBankLevel" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"><option value="N" ${ed.level === 'N' ? 'selected' : ''}>N — Biết</option><option value="H" ${ed.level === 'H' ? 'selected' : ''}>H — Hiểu</option><option value="V" ${ed.level === 'V' ? 'selected' : ''}>V — Vận dụng</option></select></div>
+                <div><label class="block text-[10px] font-bold text-slate-500 mb-1">Map ID ex.sty ${idValid ? '✓' : '⚠'}</label><input id="edBankExId" type="text" value="${escapeHtml(ed.exId || '[2D1N1-1]')}" class="w-full px-2.5 py-1.5 rounded-lg border ${idValid ? 'border-indigo-300 dark:border-indigo-700' : 'border-rose-500'} bg-white dark:bg-slate-800 text-xs font-mono font-bold text-indigo-700 dark:text-indigo-300"></div>
               </div>
               <div>
                 <label class="block text-[10px] font-bold text-slate-500 mb-1">Chuyên đề</label>
@@ -4885,54 +5081,14 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               </div>
               <div>
                 <label class="block text-[10px] font-bold text-slate-500 mb-1">Đề bài (LaTeX)</label>
-                <textarea id="edBankStem" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono" placeholder="Ví dụ: Cho hàm số $y = x^3 - 3x + 1$. Điểm cực đại của hàm số là...">${escapeHtml(ed.question || ed.stem || '')}</textarea>
+                <textarea id="edBankStem" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono">${escapeHtml(ed.question || ed.stem || '')}</textarea>
               </div>
-              ${Number(ed.part) === 1 ? `
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  ${['A','B','C','D'].map(k => `
-                    <div class="flex items-center gap-1.5">
-                      <input type="radio" name="edBankAnsRadio" value="${k}" ${ed.answer === k ? 'checked' : ''} class="js-ed-mcq-ans">
-                      <span class="font-extrabold text-xs w-5">${k}.</span>
-                      <input type="text" data-opt="${k}" value="${escapeHtml((ed.options && ed.options[k]) || '')}" class="js-ed-opt flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs" placeholder="Phương án ${k}">
-                    </div>
-                  `).join('')}
-                </div>
-              ` : Number(ed.part) === 2 ? `
-                <div class="space-y-2">
-                  ${[0,1,2,3].map(si => {
-                    const st = (ed.subItems && ed.subItems[si]) || { text: '', answer: false };
-                    return `
-                      <div class="flex items-center gap-2">
-                        <span class="font-extrabold text-xs w-5">${['a','b','c','d'][si]})</span>
-                        <input type="text" data-subidx="${si}" value="${escapeHtml(st.text || '')}" class="js-ed-sub-text flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs" placeholder="Mệnh đề ${['a','b','c','d'][si]}">
-                        <select data-subidx="${si}" class="js-ed-sub-ans px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                          <option value="true" ${st.answer ? 'selected' : ''}>Đúng</option>
-                          <option value="false" ${!st.answer ? 'selected' : ''}>Sai</option>
-                        </select>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              ` : `
-                <div>
-                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Đáp án trả lời ngắn (số thập phân dùng dấu chấm hoặc phẩy)</label>
-                  <input id="edBankShortAns" type="text" value="${escapeHtml(ed.answer || '')}" class="w-full sm:w-64 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold" placeholder="Ví dụ: 12.5">
-                </div>
-              `}
+              ${Number(ed.part) === 1 ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${['A','B','C','D'].map(k => `<div class="flex items-center gap-1.5"><input type="radio" name="edBankAnsRadio" value="${k}" ${ed.answer === k ? 'checked' : ''} class="js-ed-mcq-ans"><span class="font-extrabold text-xs w-5">${k}.</span><input type="text" data-opt="${k}" value="${escapeHtml((ed.options && ed.options[k]) || '')}" class="js-ed-opt flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs" placeholder="Phương án ${k}"></div>`).join('')}</div>` : Number(ed.part) === 2 ? `<div class="space-y-2">${[0,1,2,3].map(si => { const st = (ed.subItems && ed.subItems[si]) || { text: '', answer: false }; return `<div class="flex items-center gap-2"><span class="font-extrabold text-xs w-5">${['a','b','c','d'][si]})</span><input type="text" data-subidx="${si}" value="${escapeHtml(st.text || '')}" class="js-ed-sub-text flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"><select data-subidx="${si}" class="js-ed-sub-ans px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"><option value="true" ${st.answer ? 'selected' : ''}>Đúng</option><option value="false" ${!st.answer ? 'selected' : ''}>Sai</option></select></div>`; }).join('')}</div>` : `<div><label class="block text-[10px] font-bold text-slate-500 mb-1">Đáp án trả lời ngắn</label><input id="edBankShortAns" type="text" value="${escapeHtml(ed.answer || '')}" class="w-full sm:w-64 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold"></div>`}
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div>
-                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Lời giải chi tiết (tùy chọn)</label>
-                  <textarea id="edBankSol" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs" placeholder="Nhập lời giải ngắn gọn...">${escapeHtml(ed.solution || '')}</textarea>
-                </div>
-                <div>
-                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Mã hình vẽ TikZ (tùy chọn cho xuất LaTeX)</label>
-                  <textarea id="edBankTikz" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono" placeholder="\begin{tikzpicture}...\end{tikzpicture}">${escapeHtml(ed.tikzCode || '')}</textarea>
-                </div>
+                <div><label class="block text-[10px] font-bold text-slate-500 mb-1">Lời giải chi tiết (tùy chọn)</label><textarea id="edBankSol" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">${escapeHtml(ed.solution || '')}</textarea></div>
+                <div><label class="block text-[10px] font-bold text-slate-500 mb-1">Mã hình vẽ TikZ (tùy chọn)</label><textarea id="edBankTikz" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono">${escapeHtml(ed.tikzCode || '')}</textarea></div>
               </div>
-              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-                <div class="text-[10px] font-bold text-slate-500 uppercase mb-1">Xem trước hiển thị KaTeX</div>
-                <div id="bankEditorPreview" class="text-xs leading-relaxed">${formatQuestionStemHtml(ed.question || ed.stem || 'Nhập đề bài để xem trước công thức...')}</div>
-              </div>
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700"><div class="text-[10px] font-bold text-slate-500 uppercase mb-1">Xem trước KaTeX</div><div id="bankEditorPreview" class="text-xs leading-relaxed">${formatQuestionStemHtml(ed.question || ed.stem || 'Nhập đề bài để xem trước...')}</div></div>
               <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <button id="btnCancelBankEditor" type="button" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Hủy</button>
                 <button id="btnSaveBankEditor" type="button" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">${isEdit ? 'Lưu thay đổi' : 'Thêm vào Ngân hàng'}</button>
@@ -4943,147 +5099,136 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       }
 
       return `
-        <main class="max-w-6xl mx-auto w-full px-4 py-6 space-y-4 flex-1">
-          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="font-extrabold text-base">Ngân hàng Câu hỏi chuẩn Map ID ex.sty (${filtered.length}/${bank.length} câu)</h2>
-                <p class="text-xs text-slate-500">Quy ước 6 ký tự: [Lớp 0/1/2][Phân môn D/H/X][Chương][Mức N/H/V][Bài]-[Dạng] — Tỉ lệ lọc hiện tại: Biết ${pctN}% | Hiểu ${pctH}% | Vận dụng ${pctV}%</p>
+        <main class="max-w-6xl mx-auto w-full px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1">
+          <!-- Left Sidebar: Interactive Category Tree -->
+          <aside class="lg:col-span-3 space-y-3">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="font-extrabold text-xs uppercase tracking-wide text-slate-500">Cây phân loại Ngân hàng</span>
+                <span class="text-[11px] font-black text-indigo-600">${bank.length} câu</span>
               </div>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button id="btnOpenAddBankQuestion" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">+ Thêm câu hỏi</button>
-                <button id="btnImportBankExSty" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">Nhập .tex (ex_test)</button>
-                <input id="inpImportBankTexFile" type="file" accept=".tex,.txt" class="hidden">
-                <button id="btnExportBankExSty" type="button" class="px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-xs font-extrabold">Xuất LaTeX (.tex)</button>
-                <button id="btnExportBankWord" type="button" class="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold">Xuất Word (.doc)</button>
-                <button id="btnAutoFixBankIds" type="button" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold">Chuẩn hóa ID lỗi</button>
-                <button id="btnExportBankJson" type="button" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-bold">Sao lưu JSON</button>
-                <button id="btnImportBankJson" type="button" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-bold">Nạp JSON</button>
-                <input id="inpImportBankJsonFile" type="file" accept=".json" class="hidden">
-                ${deletedCount > 0 ? `<button id="btnRestoreDeletedBank" type="button" class="px-3 py-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-xs font-bold">Khôi phục đã xóa (${deletedCount})</button>` : ''}
+              <div class="space-y-1">
+                <div class="text-[10px] font-extrabold text-slate-400 uppercase">Lớp</div>
+                ${treeItemBtn('bankFilterGrade', 'all', 'Tất cả các lớp', bank.length, gF === 'all')}
+                ${treeItemBtn('bankFilterGrade', '12', 'Lớp 12 (Mã 2...)', bank.filter(b => String(b.grade) === '12').length, gF === '12')}
+                ${treeItemBtn('bankFilterGrade', '11', 'Lớp 11 (Mã 1...)', bank.filter(b => String(b.grade) === '11').length, gF === '11')}
+                ${treeItemBtn('bankFilterGrade', '10', 'Lớp 10 (Mã 0...)', bank.filter(b => String(b.grade) === '10').length, gF === '10')}
+              </div>
+              <div class="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div class="text-[10px] font-extrabold text-slate-400 uppercase">Phân môn ex.sty</div>
+                ${treeItemBtn('bankFilterSubj', 'all', 'Tất cả phân môn', bank.length, sF === 'all')}
+                ${treeItemBtn('bankFilterSubj', 'D', 'D — Đại số & Giải tích', bank.filter(b => (b.subj || 'D') === 'D').length, sF === 'D')}
+                ${treeItemBtn('bankFilterSubj', 'H', 'H — Hình học & Oxyz', bank.filter(b => b.subj === 'H').length, sF === 'H')}
+                ${treeItemBtn('bankFilterSubj', 'X', 'X — Thống kê & Xác suất', bank.filter(b => b.subj === 'X').length, sF === 'X')}
+              </div>
+              <div class="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div class="text-[10px] font-extrabold text-slate-400 uppercase">Mức độ nhận thức</div>
+                ${treeItemBtn('bankFilterLevel', 'all', 'Tất cả mức độ', bank.length, lF === 'all')}
+                ${treeItemBtn('bankFilterLevel', 'N', 'N — Nhận biết (Biết)', bank.filter(b => b.level === 'N').length, lF === 'N')}
+                ${treeItemBtn('bankFilterLevel', 'H', 'H — Thông hiểu (Hiểu)', bank.filter(b => b.level === 'H').length, lF === 'H')}
+                ${treeItemBtn('bankFilterLevel', 'V', 'V — Vận dụng', bank.filter(b => b.level === 'V').length, lF === 'V')}
+              </div>
+              <div class="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div class="text-[10px] font-extrabold text-slate-400 uppercase">Phần thi</div>
+                ${treeItemBtn('bankFilterPart', 'all', 'Tất cả phần thi', bank.length, pF === 'all')}
+                ${treeItemBtn('bankFilterPart', '1', 'Phần I (Trắc nghiệm)', bank.filter(b => String(b.part) === '1').length, pF === '1')}
+                ${treeItemBtn('bankFilterPart', '2', 'Phần II (Đúng/Sai)', bank.filter(b => String(b.part) === '2').length, pF === '2')}
+                ${treeItemBtn('bankFilterPart', '3', 'Phần III (Trả lời ngắn)', bank.filter(b => String(b.part) === '3').length, pF === '3')}
               </div>
             </div>
+          </aside>
 
-            <div class="grid grid-cols-2 sm:grid-cols-6 gap-2">
-              <select id="selBankGrade" class="px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                <option value="all" ${gF === 'all' ? 'selected' : ''}>Tất cả Lớp</option>
-                <option value="12" ${gF === '12' ? 'selected' : ''}>Lớp 12 (2...)</option>
-                <option value="11" ${gF === '11' ? 'selected' : ''}>Lớp 11 (1...)</option>
-                <option value="10" ${gF === '10' ? 'selected' : ''}>Lớp 10 (0...)</option>
-              </select>
-              <select id="selBankSubj" class="px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                <option value="all" ${sF === 'all' ? 'selected' : ''}>Mọi Phân môn</option>
-                <option value="D" ${sF === 'D' ? 'selected' : ''}>D — Đại số / GT</option>
-                <option value="H" ${sF === 'H' ? 'selected' : ''}>H — Hình học</option>
-                <option value="X" ${sF === 'X' ? 'selected' : ''}>X — Xác suất / TK</option>
-              </select>
-              <select id="selBankLevel" class="px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                <option value="all" ${lF === 'all' ? 'selected' : ''}>Mọi Mức độ</option>
-                <option value="N" ${lF === 'N' ? 'selected' : ''}>N — Biết (${cntN})</option>
-                <option value="H" ${lF === 'H' ? 'selected' : ''}>H — Hiểu (${cntH})</option>
-                <option value="V" ${lF === 'V' ? 'selected' : ''}>V — Vận dụng (${cntV})</option>
-              </select>
-              <select id="selBankPart" class="px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                <option value="all" ${pF === 'all' ? 'selected' : ''}>Mọi Phần</option>
-                <option value="1" ${pF === '1' ? 'selected' : ''}>Phần I (MCQ)</option>
-                <option value="2" ${pF === '2' ? 'selected' : ''}>Phần II (Đ/S)</option>
-                <option value="3" ${pF === '3' ? 'selected' : ''}>Phần III (Ngắn)</option>
-              </select>
-              <select id="selBankTopic" class="px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                <option value="all" ${tF === 'all' ? 'selected' : ''}>Mọi Chuyên đề</option>
-                ${allTopics.map(t => `<option value="${escapeHtml(t)}" ${tF === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
-              </select>
-              <input id="inpBankSearch" type="text" value="${escapeHtml(state.bankFilterQuery || '')}" placeholder="Tìm ID, nội dung..." class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
-            </div>
-
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div class="flex flex-wrap items-center gap-2">
-                <label class="inline-flex items-center gap-1.5 font-bold cursor-pointer select-none px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800">
-                  <input id="chkBankSelectAll" type="checkbox" ${allFilteredSelected ? 'checked' : ''} class="rounded">
-                  <span>Chọn tất cả (${filtered.length})</span>
-                </label>
-                <button id="btnToggleBankIssues" type="button" class="px-2.5 py-1.5 rounded-lg font-bold border transition ${onlyIssues ? 'bg-rose-600 text-white border-rose-600' : totalIssues > 0 ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800' : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'}">
-                  ${onlyIssues ? 'Đang lọc ID lỗi / Trùng' : `Kiểm định ID lỗi & Trùng (${totalIssues})`}
-                </button>
-              </div>
-              ${selectedSet.size > 0 ? `
-                <div class="flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800">
-                  <span class="font-extrabold text-indigo-700 dark:text-indigo-300">Đã chọn ${selectedSet.size} câu:</span>
-                  <select id="selBatchLevel" class="px-2 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-800 text-[11px] font-bold">
-                    <option value="N">Gắn mức N (Biết)</option>
-                    <option value="H">Gắn mức H (Hiểu)</option>
-                    <option value="V">Gắn mức V (Vận dụng)</option>
-                  </select>
-                  <button id="btnBatchApplyLevel" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold">Áp dụng mức</button>
-                  <button id="btnBatchExportTex" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-[11px] font-bold">Xuất .tex</button>
-                  <input id="inpBatchTopic" list="dlBankTopics" type="text" placeholder="Đổi chuyên đề..." class="px-2 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-800 text-[11px] w-32">
-                  <button id="btnBatchApplyTopic" type="button" class="px-2 py-1 rounded-lg bg-teal-600 text-white text-[11px] font-bold">Đổi CĐ</button>
-                  <button id="btnPushSelectedToExam" type="button" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold">Đẩy vào Đề</button>
-                  <button id="btnBatchExportWord" type="button" class="px-2.5 py-1 rounded-lg bg-blue-700 text-white text-[11px] font-bold">Xuất Word</button>
-                  <button id="btnBatchDeleteBank" type="button" class="px-2.5 py-1 rounded-lg ${state.bankBatchDeleteConfirm ? 'bg-rose-700 text-white' : 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'} text-[11px] font-extrabold">${state.bankBatchDeleteConfirm ? 'Xác nhận xóa?' : 'Xóa đã chọn'}</button>
+          <!-- Right Main Panel: Zero-Lag Filtered List -->
+          <section class="lg:col-span-9 space-y-3">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="font-extrabold text-base">Ngân hàng Câu hỏi Map ID ex.sty (<span id="bankCountBadge">${filtered.length}</span>/${bank.length} câu)</h2>
+                  <p class="text-xs text-slate-500">Tỉ lệ tập đang lọc: Biết ${pctN}% | Hiểu ${pctH}% | Vận dụng ${pctV}%</p>
                 </div>
-              ` : ''}
-            </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button id="btnOpenAddBankQuestion" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">+ Thêm câu hỏi</button>
+                  <button id="btnImportBankExSty" type="button" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">Nhập .tex</button>
+                  <input id="inpImportBankTexFile" type="file" accept=".tex,.txt" class="hidden">
+                  <button id="btnExportBankExSty" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-extrabold">Xuất .tex</button>
+                  <button id="btnExportBankWord" type="button" class="px-2.5 py-1.5 rounded-xl bg-blue-700 text-white text-xs font-extrabold">Xuất Word</button>
+                  <button id="btnAutoFixBankIds" type="button" class="px-2.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-extrabold">Chuẩn hóa ID</button>
+                  <button id="btnExportBankJson" type="button" class="px-2 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Sao lưu JSON</button>
+                  <button id="btnImportBankJson" type="button" class="px-2 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Nạp JSON</button>
+                  <input id="inpImportBankJsonFile" type="file" accept=".json" class="hidden">
+                  ${deletedCount > 0 ? `<button id="btnRestoreDeletedBank" type="button" class="px-2.5 py-1.5 rounded-xl bg-amber-100 text-amber-800 text-xs font-bold">Khôi phục (${deletedCount})</button>` : ''}
+                </div>
+              </div>
 
-            <div class="overflow-x-auto max-h-[540px] border border-slate-200 dark:border-slate-800 rounded-xl">
-              <table class="w-full text-xs text-left">
-                <thead class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold sticky top-0 z-10">
-                  <tr>
-                    <th class="px-2.5 py-2.5 w-8 text-center">#</th>
-                    <th class="px-2.5 py-2.5 w-32">Map ID ex.sty</th>
-                    <th class="px-2.5 py-2.5 w-24">Mức độ</th>
-                    <th class="px-2.5 py-2.5 w-44">Chuyên đề</th>
-                    <th class="px-2.5 py-2.5">Nội dung câu hỏi</th>
-                    <th class="px-2.5 py-2.5 w-28 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
-                  ${filtered.slice(0, 120).map(b => {
-                    const iss = isItemIssue(b);
-                    const isDelConfirm = state.bankDeleteConfirmId === b.bankId;
-                    return `
-                    <tr class="${iss.hasIssue ? 'bg-rose-50/60 dark:bg-rose-950/20' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}">
-                      <td class="px-2.5 py-2 text-center">
-                        <input type="checkbox" data-bank-id="${escapeHtml(b.bankId)}" ${selectedSet.has(b.bankId) ? 'checked' : ''} class="js-bank-select rounded">
-                      </td>
-                      <td class="px-2.5 py-2">
-                        <input type="text" data-bank-id="${escapeHtml(b.bankId)}" value="${escapeHtml(b.exId)}" class="js-bank-exid w-28 px-2 py-1 rounded-lg border ${iss.badId ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/40' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800'} font-mono font-bold text-[11px] text-indigo-700 dark:text-indigo-300">
-                        ${iss.badId ? '<div class="text-[9px] font-bold text-rose-600 mt-0.5">Sai chuẩn ex.sty</div>' : ''}
-                      </td>
-                      <td class="px-2.5 py-2">
-                        <select data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-level px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-[11px]">
-                          <option value="N" ${b.level === 'N' ? 'selected' : ''}>N (Biết)</option>
-                          <option value="H" ${b.level === 'H' ? 'selected' : ''}>H (Hiểu)</option>
-                          <option value="V" ${b.level === 'V' ? 'selected' : ''}>V (Vận dụng)</option>
-                        </select>
-                      </td>
-                      <td class="px-2.5 py-2 font-semibold text-slate-700 dark:text-slate-300">
-                        <div>${escapeHtml(b.topic)}</div>
-                        <div class="text-[10px] text-slate-400">Lớp ${escapeHtml(String(b.grade || '12'))} · Phần ${b.part} · ${escapeHtml(b.sourceLabel || '')}</div>
-                      </td>
-                      <td class="px-2.5 py-2 text-slate-800 dark:text-slate-200">
-                        <div class="line-clamp-2">${escapeHtml(stripHtmlAndTex(b.question || b.stem || '').slice(0, 170))}</div>
-                        ${iss.dup ? '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[9px] font-extrabold">Trùng nội dung</span>' : ''}
-                      </td>
-                      <td class="px-2.5 py-2 text-right whitespace-nowrap">
-                        <button type="button" data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-edit-btn px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] mr-1">Sửa</button>
-                        <button type="button" data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-dup-btn px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 font-bold text-[11px] mr-1" title="Nhân bản câu hỏi">Nhân bản</button>
-                        <button type="button" data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-del-btn px-2 py-1 rounded-lg ${isDelConfirm ? 'bg-rose-600 text-white' : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100'} font-bold text-[11px]">${isDelConfirm ? 'Xác nhận?' : 'Xóa'}</button>
-                      </td>
+              <!-- Search + Quick Synced Selects + Topic + Issues Toggle -->
+              <div class="grid grid-cols-2 sm:grid-cols-12 gap-2">
+                <input id="inpBankSearch" type="text" value="${escapeHtml(state.bankFilterQuery || '')}" placeholder="Tìm nhanh tức thì theo Map ID, chuyên đề hoặc nội dung..." class="col-span-2 sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
+                <select id="selBankGrade" class="sm:col-span-2 px-2 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"><option value="all" ${gF === 'all' ? 'selected' : ''}>Mọi Lớp</option><option value="12" ${gF === '12' ? 'selected' : ''}>Lớp 12</option><option value="11" ${gF === '11' ? 'selected' : ''}>Lớp 11</option><option value="10" ${gF === '10' ? 'selected' : ''}>Lớp 10</option></select>
+                <select id="selBankSubj" class="sm:col-span-2 px-2 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"><option value="all" ${sF === 'all' ? 'selected' : ''}>Mọi Phân môn</option><option value="D" ${sF === 'D' ? 'selected' : ''}>D — Đại số</option><option value="H" ${sF === 'H' ? 'selected' : ''}>H — Hình học</option><option value="X" ${sF === 'X' ? 'selected' : ''}>X — Xác suất</option></select>
+                <select id="selBankLevel" class="sm:col-span-2 px-2 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"><option value="all" ${lF === 'all' ? 'selected' : ''}>Mọi Mức độ</option><option value="N" ${lF === 'N' ? 'selected' : ''}>N — Biết</option><option value="H" ${lF === 'H' ? 'selected' : ''}>H — Hiểu</option><option value="V" ${lF === 'V' ? 'selected' : ''}>V — Vận dụng</option></select>
+                <select id="selBankPart" class="sm:col-span-2 px-2 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"><option value="all" ${pF === 'all' ? 'selected' : ''}>Mọi Phần</option><option value="1" ${pF === '1' ? 'selected' : ''}>Phần I</option><option value="2" ${pF === '2' ? 'selected' : ''}>Phần II</option><option value="3" ${pF === '3' ? 'selected' : ''}>Phần III</option></select>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <select id="selBankTopic" class="sm:col-span-9 px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                  <option value="all" ${tF === 'all' ? 'selected' : ''}>Tất cả Chuyên đề (${allTopics.length})</option>
+                  ${allTopics.map(t => `<option value="${escapeHtml(t)}" ${tF === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
+                </select>
+                <button id="btnToggleBankIssues" type="button" class="sm:col-span-3 px-2.5 py-2 rounded-xl font-bold text-xs border transition ${onlyIssues ? 'bg-rose-600 text-white border-rose-600' : totalIssues > 0 ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-50 dark:bg-slate-800 text-slate-600 border-slate-200 dark:border-slate-700'}">ID lỗi / Trùng (${totalIssues})</button>
+              </div>
+
+              <!-- Active Filter Chips & Batch Actions -->
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div id="bankActiveChips" class="flex flex-wrap items-center gap-1.5">
+                  <label class="inline-flex items-center gap-1.5 font-bold cursor-pointer select-none px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+                    <input id="chkBankSelectAll" type="checkbox" ${allFilteredSelected ? 'checked' : ''} class="rounded">
+                    <span>Chọn trang/bộ lọc</span>
+                  </label>
+                  ${activeChips.map(c => `<span class="px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-bold text-[11px]">${escapeHtml(c)}</span>`).join('')}
+                  ${activeChips.length ? `<button id="btnClearBankFilters" type="button" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 font-bold text-[11px] hover:bg-rose-100">Xóa bộ lọc</button>` : ''}
+                </div>
+                ${selectedSet.size > 0 ? `
+                  <div class="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800">
+                    <span class="font-extrabold text-indigo-700 dark:text-indigo-300">Chọn ${selectedSet.size}:</span>
+                    <select id="selBatchLevel" class="px-2 py-1 rounded-lg border border-indigo-300 bg-white dark:bg-slate-800 text-[11px] font-bold"><option value="N">Mức N</option><option value="H">Mức H</option><option value="V">Mức V</option></select>
+                    <button id="btnBatchApplyLevel" type="button" class="px-2 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold">Gắn mức</button>
+                    <input id="inpBatchTopic" list="dlBankTopics" type="text" placeholder="Đổi CĐ..." class="px-2 py-1 rounded-lg border border-indigo-300 bg-white dark:bg-slate-800 text-[11px] w-24">
+                    <button id="btnBatchApplyTopic" type="button" class="px-2 py-1 rounded-lg bg-teal-600 text-white text-[11px] font-bold">Đổi CĐ</button>
+                    <button id="btnPushSelectedToExam" type="button" class="px-2 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold">Đẩy Đề</button>
+                    <button id="btnBatchExportTex" type="button" class="px-2 py-1 rounded-lg bg-slate-800 text-white text-[11px] font-bold">.tex</button>
+                    <button id="btnBatchExportWord" type="button" class="px-2 py-1 rounded-lg bg-blue-700 text-white text-[11px] font-bold">Word</button>
+                    <button id="btnBatchDeleteBank" type="button" class="px-2 py-1 rounded-lg ${state.bankBatchDeleteConfirm ? 'bg-rose-700 text-white' : 'bg-rose-100 text-rose-700'} text-[11px] font-extrabold">${state.bankBatchDeleteConfirm ? 'Xác nhận?' : 'Xóa'}</button>
+                  </div>
+                ` : ''}
+              </div>
+
+              <!-- Table Host (Zero-Lag Partial Target) -->
+              <div class="overflow-x-auto max-h-[540px] border border-slate-200 dark:border-slate-800 rounded-xl">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold sticky top-0 z-10">
+                    <tr>
+                      <th class="px-2 py-2.5 w-8 text-center">#</th>
+                      <th class="px-2 py-2.5 w-32">Map ID ex.sty</th>
+                      <th class="px-2 py-2.5 w-24">Mức độ</th>
+                      <th class="px-2 py-2.5 w-40">Chuyên đề</th>
+                      <th class="px-2 py-2.5">Nội dung câu hỏi</th>
+                      <th class="px-2 py-2.5 w-44 text-right">Thao tác</th>
                     </tr>
-                  `;}).join('') || '<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Không tìm thấy câu hỏi phù hợp với bộ lọc hiện tại.</td></tr>'}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody id="bankTableHost" class="divide-y divide-slate-200 dark:divide-slate-800">${rowsHtml}</tbody>
+                </table>
+              </div>
+              <div id="bankPaginationBar">${pagHtml}</div>
             </div>
-            ${filtered.length > 120 ? `<div class="text-[11px] text-slate-500 text-right">Đang hiển thị 120/${filtered.length} câu (xuất LaTeX/Word vẫn xuất đủ toàn bộ ${filtered.length} câu đã lọc).</div>` : ''}
-          </div>
+          </section>
+          ${previewModalHtml}
           ${editorModalHtml}
         </main>
       `;
     }
 
-    function computeMatrixSummary(rows, weights) {
+    function computeMatrixSummary(rows, weights, p2Mode) {
       const w = weights || { p1: 0.25, p2: 1.0, p3: 0.5 };
+      const p2Unit = p2Mode === 'item' ? (w.p2 / 4) : w.p2;
       let totP1N = 0, totP1H = 0, totP1V = 0, totP2N = 0, totP2H = 0, totP2V = 0, totP3N = 0, totP3H = 0, totP3V = 0;
       (rows || []).forEach(r => {
         totP1N += Math.max(0, Number(r.p1N || 0)); totP1H += Math.max(0, Number(r.p1H || 0)); totP1V += Math.max(0, Number(r.p1V || 0));
@@ -5097,17 +5242,19 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       const cntN = totP1N + totP2N + totP3N;
       const cntH = totP1H + totP2H + totP3H;
       const cntV = totP1V + totP2V + totP3V;
-      const ptsN = totP1N * w.p1 + totP2N * w.p2 + totP3N * w.p3;
-      const ptsH = totP1H * w.p1 + totP2H * w.p2 + totP3H * w.p3;
-      const ptsV = totP1V * w.p1 + totP2V * w.p2 + totP3V * w.p3;
+      const ptsN = totP1N * w.p1 + totP2N * p2Unit + totP3N * w.p3;
+      const ptsH = totP1H * w.p1 + totP2H * p2Unit + totP3H * w.p3;
+      const ptsV = totP1V * w.p1 + totP2V * p2Unit + totP3V * w.p3;
       const totPts = ptsN + ptsH + ptsV;
       const [pctPtsN, pctPtsH, pctPtsV] = computeExactPercentages([ptsN, ptsH, ptsV]);
       const [pctQN, pctQH, pctQV] = computeExactPercentages([cntN, cntH, cntV]);
+      const p1Pts = sumP1 * w.p1, p2Pts = sumP2 * p2Unit, p3Pts = sumP3 * w.p3;
+      const [pctP1, pctP2, pctP3] = computeExactPercentages([p1Pts, p2Pts, p3Pts]);
       return {
         totP1N, totP1H, totP1V, totP2N, totP2H, totP2V, totP3N, totP3H, totP3V,
         sumP1, sumP2, sumP3, sumAllQ, cntN, cntH, cntV,
-        ptsN, ptsH, ptsV, totPts,
-        pctPtsN, pctPtsH, pctPtsV, pctQN, pctQH, pctQV
+        ptsN, ptsH, ptsV, totPts, p1Pts, p2Pts, p3Pts,
+        pctPtsN, pctPtsH, pctPtsV, pctQN, pctQH, pctQV, pctP1, pctP2, pctP3, p2Unit
       };
     }
 
@@ -5116,19 +5263,24 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       if (!Array.isArray(state.matrixRows) || !state.matrixRows.length) {
         state.matrixRows = getDefaultMatrixRows();
       }
+      state.matrixRows.forEach(r => { if (!r.chapter) r.chapter = inferChapterFromTopic(r.topic); });
       if (!state.matrixWeights) state.matrixWeights = { p1: 0.25, p2: 1.0, p3: 0.5 };
       const w = state.matrixWeights;
+      const p2Mode = state.matrixP2Mode || 'question';
       const rows = state.matrixRows;
-      const sm = computeMatrixSummary(rows, w);
+      const sm = computeMatrixSummary(rows, w, p2Mode);
       const allTopics = Array.from(new Set(bank.map(b => b.topic).filter(Boolean))).sort();
+      const allChapters = Array.from(new Set(rows.map(r => r.chapter).concat(allTopics.map(inferChapterFromTopic)))).sort();
 
-      // Precompute bank inventory: inv[topic][part][level]
       const inv = {};
       bank.forEach(b => {
         const key = `${b.topic}||${b.part}||${b.level}`;
         inv[key] = (inv[key] || 0) + 1;
       });
-      const getAvail = (topic, part, level) => inv[`${topic}||${part}||${level}`] || 0;
+      const getAvail = (topic, part, level) => {
+        const raw = inv[`${topic}||${part}||${level}`] || 0;
+        return (part === 2 && p2Mode === 'item') ? raw * 4 : raw;
+      };
 
       let totalShortage = 0;
       rows.forEach(r => {
@@ -5143,18 +5295,19 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
       const ptsMismatch = Math.abs(sm.totPts - 10) > 0.001;
       const genReport = state.lastMatrixGenReport;
+      const firstGenExam = (genReport && genReport.firstExamCode) ? (state.portalData.mockExams || []).find(e => String(e.examCode) === String(genReport.firstExamCode)) : null;
 
       return `
         <main class="max-w-6xl mx-auto w-full px-4 py-6 space-y-4 flex-1">
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 class="font-extrabold text-base">Ma trận Đề kiểm tra chuẩn Công văn 7991/BGDĐT (100% Trắc nghiệm — Không Tự luận)</h2>
-                <p class="text-xs text-slate-500">Điều chỉnh chuyên đề, trọng số điểm, số câu N/H/V — đối chiếu trực tiếp tồn kho Ngân hàng (${bank.length} câu) trước khi sinh đề</p>
+                <h2 class="font-extrabold text-base">Khung Ma trận Đề kiểm tra chuẩn Phụ lục I Công văn 7991/BGDĐT-GDTrH</h2>
+                <p class="text-xs text-slate-500">Hình thức 100% Trắc nghiệm 3 phần (Không Tự luận) — Đối chiếu tồn kho Ngân hàng (${bank.length} câu) — Xuất hành chính A4 ngang Word &amp; Excel 2 sheet</p>
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
-                <button id="btnExportMatrixExcel" type="button" class="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold">Ma trận Excel</button>
-                <button id="btnExportMatrixWord" type="button" class="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold">Ma trận Word (.doc)</button>
+                <button id="btnExportMatrixExcel" type="button" class="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold">Excel 2 Sheet (Ma trận + Đặc tả)</button>
+                <button id="btnExportMatrixWord" type="button" class="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold">Ma trận Word A4 ngang</button>
                 <button id="btnExportMatrixSpecWord" type="button" class="px-3 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold">Bản Đặc Tả Word</button>
                 <button id="btnExportMatrixTex" type="button" class="px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-xs font-extrabold">Ma trận LaTeX (.tex)</button>
                 <button id="btnImportMatrixFile" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">Nhập Ma trận (.xlsx/.json)</button>
@@ -5163,10 +5316,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               </div>
             </div>
 
-            <!-- Presets & Weights -->
+            <!-- Presets, Part II Unit Switch & Weights -->
             <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs">
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="font-extrabold text-slate-500 mr-1">Mẫu nhanh:</span>
+                <span class="font-extrabold text-slate-500 mr-1">Mẫu chuẩn 7991:</span>
                 <button type="button" data-mpreset="thpt2025" class="js-matrix-preset px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-bold hover:border-indigo-500">THPT 2025+ (12-4-6 | 10đ)</button>
                 <button type="button" data-mpreset="midterm" class="js-matrix-preset px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-bold hover:border-indigo-500">Giữa kỳ 45p (12-2-4)</button>
                 <button type="button" data-mpreset="reset" class="js-matrix-preset px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-bold hover:border-indigo-500">Mặc định</button>
@@ -5179,73 +5332,84 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 ` : ''}
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <span class="font-extrabold text-slate-500">Điểm/câu:</span>
-                <label class="inline-flex items-center gap-1 font-bold">P1 <input id="inpWeightP1" type="number" step="0.05" min="0.05" max="5" value="${w.p1}" class="w-16 px-1.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-center text-xs font-bold"></label>
-                <label class="inline-flex items-center gap-1 font-bold">P2 <input id="inpWeightP2" type="number" step="0.05" min="0.05" max="5" value="${w.p2}" class="w-16 px-1.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-center text-xs font-bold"></label>
-                <label class="inline-flex items-center gap-1 font-bold">P3 <input id="inpWeightP3" type="number" step="0.05" min="0.05" max="5" value="${w.p3}" class="w-16 px-1.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-center text-xs font-bold"></label>
+                <select id="selMatrixP2Mode" class="px-2 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-800 text-xs font-bold">
+                  <option value="question" ${p2Mode === 'question' ? 'selected' : ''}>Phần II: Nhập theo Số câu (${w.p2}đ/câu)</option>
+                  <option value="item" ${p2Mode === 'item' ? 'selected' : ''}>Phần II: Nhập theo Lệnh hỏi/Ý (${(w.p2/4).toFixed(2)}đ/ý)</option>
+                </select>
+                <label class="inline-flex items-center gap-1 font-bold">P1 <input id="inpWeightP1" type="number" step="0.05" min="0.05" max="5" value="${w.p1}" class="w-14 px-1.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-center text-xs font-bold"></label>
+                <label class="inline-flex items-center gap-1 font-bold">P2 <input id="inpWeightP2" type="number" step="0.05" min="0.05" max="5" value="${w.p2}" class="w-14 px-1.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-center text-xs font-bold"></label>
+                <label class="inline-flex items-center gap-1 font-bold">P3 <input id="inpWeightP3" type="number" step="0.05" min="0.05" max="5" value="${w.p3}" class="w-14 px-1.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-center text-xs font-bold"></label>
               </div>
             </div>
 
-            <!-- Live Ratio KPI Cards -->
+            <!-- Live Ratio KPI Cards (Zero dot connectors) -->
             <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
               <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                <div class="text-[10px] font-bold text-slate-500">Tổng số câu</div>
-                <div class="text-lg font-black">${sm.sumAllQ} câu</div>
-                <div class="text-[10px] text-slate-400">P1: ${sm.sumP1} · P2: ${sm.sumP2} · P3: ${sm.sumP3}</div>
+                <div class="text-[10px] font-bold text-slate-500">Tổng số câu / lệnh</div>
+                <div class="text-lg font-black">${sm.sumAllQ}</div>
+                <div class="text-[10px] text-slate-400">P1: ${sm.sumP1} | P2: ${sm.sumP2} | P3: ${sm.sumP3}</div>
               </div>
               <div class="p-2.5 rounded-xl ${ptsMismatch ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700' : 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800'} border">
-                <div class="text-[10px] font-bold ${ptsMismatch ? 'text-rose-600' : 'text-indigo-600'}">Tổng điểm ${ptsMismatch ? '(≠ 10.00đ)' : '(Chuẩn 10đ)'}</div>
+                <div class="text-[10px] font-bold ${ptsMismatch ? 'text-rose-600' : 'text-indigo-600'}">Tổng điểm ${ptsMismatch ? '(≠ 10,00đ)' : '(Chuẩn 10,00đ)'}</div>
                 <div class="text-lg font-black ${ptsMismatch ? 'text-rose-700 dark:text-rose-300' : 'text-indigo-700 dark:text-indigo-300'}">${sm.totPts.toFixed(2)}đ</div>
-                <div class="text-[10px] ${ptsMismatch ? 'text-rose-500 font-bold' : 'text-indigo-500'}">${ptsMismatch ? 'Cần chỉnh lại số câu/điểm' : 'Đạt chuẩn thang 10'}</div>
+                <div class="text-[10px] ${ptsMismatch ? 'text-rose-500 font-bold' : 'text-indigo-500'}">${ptsMismatch ? 'Cần điều chỉnh lại số câu' : 'Đạt chuẩn thang 10'}</div>
               </div>
               <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
-                <div class="text-[10px] font-bold text-emerald-600">Biết (N)</div>
+                <div class="text-[10px] font-bold text-emerald-600">Biết (Mục tiêu 40%)</div>
                 <div class="text-lg font-black text-emerald-700 dark:text-emerald-300">${sm.pctPtsN}% <span class="text-xs font-bold">điểm</span></div>
-                <div class="text-[10px] text-emerald-600/80">${sm.cntN} câu (${sm.pctQN}%) · ${sm.ptsN.toFixed(2)}đ</div>
+                <div class="text-[10px] text-emerald-600/80">${sm.cntN} (${sm.pctQN}%) — ${sm.ptsN.toFixed(2)}đ</div>
               </div>
               <div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800">
-                <div class="text-[10px] font-bold text-amber-600">Hiểu (H)</div>
+                <div class="text-[10px] font-bold text-amber-600">Hiểu (Mục tiêu 30%)</div>
                 <div class="text-lg font-black text-amber-700 dark:text-amber-300">${sm.pctPtsH}% <span class="text-xs font-bold">điểm</span></div>
-                <div class="text-[10px] text-amber-600/80">${sm.cntH} câu (${sm.pctQH}%) · ${sm.ptsH.toFixed(2)}đ</div>
+                <div class="text-[10px] text-amber-600/80">${sm.cntH} (${sm.pctQH}%) — ${sm.ptsH.toFixed(2)}đ</div>
               </div>
               <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800">
-                <div class="text-[10px] font-bold text-rose-600">Vận dụng (V)</div>
+                <div class="text-[10px] font-bold text-rose-600">Vận dụng (Mục tiêu 30%)</div>
                 <div class="text-lg font-black text-rose-700 dark:text-rose-300">${sm.pctPtsV}% <span class="text-xs font-bold">điểm</span></div>
-                <div class="text-[10px] text-rose-600/80">${sm.cntV} câu (${sm.pctQV}%) · ${sm.ptsV.toFixed(2)}đ</div>
+                <div class="text-[10px] text-rose-600/80">${sm.cntV} (${sm.pctQV}%) — ${sm.ptsV.toFixed(2)}đ</div>
               </div>
             </div>
 
             ${totalShortage > 0 ? `
-              <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
-                <span><b>Lưu ý tồn kho Ngân hàng:</b> Có <b>${totalShortage}</b> lượt câu yêu cầu vượt quá số câu đúng chuyên đề/mức độ hiện có (các ô viền đỏ bên dưới). Thầy có thể nạp thêm câu hỏi hoặc bật chế độ tự bù cùng mức độ khi sinh đề.</span>
+              <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs text-amber-900 dark:text-amber-200">
+                <b>Cảnh báo tồn kho Ngân hàng:</b> Có <b>${totalShortage}</b> lượt yêu cầu vượt quá số câu sẵn có đúng đơn vị kiến thức và mức độ (ô viền đỏ). Thầy có thể nạp thêm câu hỏi hoặc bật chế độ tự bù cùng mức độ bên dưới.
               </div>
             ` : ''}
 
-            <!-- Matrix Table -->
-            <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+            <!-- Official 3-Tier Công văn 7991 Matrix Table -->
+            <div class="overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-xl">
+              <datalist id="dlMatrixChapters">${allChapters.map(c => `<option value="${escapeHtml(c)}"></option>`).join('')}</datalist>
               <datalist id="dlMatrixTopics">${allTopics.map(t => `<option value="${escapeHtml(t)}"></option>`).join('')}</datalist>
-              <table class="w-full text-xs text-center">
-                <thead class="bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200">
+              <table class="w-full text-[11px] text-center border-collapse">
+                <thead class="bg-slate-100 dark:bg-slate-800 font-bold text-slate-800 dark:text-slate-100">
                   <tr>
-                    <th rowspan="2" class="px-3 py-2 text-left min-w-[200px]">Chuyên đề / Nội dung</th>
-                    <th colspan="3" class="px-2 py-1.5 border-l border-slate-200 dark:border-slate-700">Phần I (${w.p1}đ)</th>
-                    <th colspan="3" class="px-2 py-1.5 border-l border-slate-200 dark:border-slate-700">Phần II (${w.p2}đ)</th>
-                    <th colspan="3" class="px-2 py-1.5 border-l border-slate-200 dark:border-slate-700">Phần III (${w.p3}đ)</th>
-                    <th rowspan="2" class="px-2 py-2 border-l border-slate-200 dark:border-slate-700">Câu</th>
-                    <th rowspan="2" class="px-2 py-2">Điểm</th>
-                    <th rowspan="2" class="px-2 py-2">%</th>
-                    <th rowspan="2" class="px-2 py-2 w-12">Xóa</th>
+                    <th rowspan="3" class="px-2 py-2 border border-slate-300 dark:border-slate-700 w-8">TT</th>
+                    <th rowspan="3" class="px-2 py-2 border border-slate-300 dark:border-slate-700 text-left min-w-[140px]">Chủ đề / Chương</th>
+                    <th rowspan="3" class="px-2 py-2 border border-slate-300 dark:border-slate-700 text-left min-w-[160px]">Nội dung / Đơn vị kiến thức</th>
+                    <th colspan="9" class="px-2 py-1.5 border border-slate-300 dark:border-slate-700 bg-indigo-50/70 dark:bg-indigo-950/40">Mức độ đánh giá (TNKQ)</th>
+                    <th colspan="3" rowspan="2" class="px-2 py-1.5 border border-slate-300 dark:border-slate-700 bg-emerald-50/70 dark:bg-emerald-950/40">Tổng</th>
+                    <th rowspan="3" class="px-2 py-2 border border-slate-300 dark:border-slate-700 w-14">Tỉ lệ % điểm</th>
+                    <th rowspan="3" class="px-1.5 py-2 border border-slate-300 dark:border-slate-700 w-12">Xóa</th>
+                  </tr>
+                  <tr>
+                    <th colspan="3" class="px-1 py-1 border border-slate-300 dark:border-slate-700">Nhiều lựa chọn<br><span class="text-[9px] font-semibold text-slate-500">Phần I (${w.p1}đ)</span></th>
+                    <th colspan="3" class="px-1 py-1 border border-slate-300 dark:border-slate-700">Đúng – Sai<br><span class="text-[9px] font-semibold text-slate-500">Phần II (${sm.p2Unit.toFixed(2)}đ)</span></th>
+                    <th colspan="3" class="px-1 py-1 border border-slate-300 dark:border-slate-700">Trả lời ngắn<br><span class="text-[9px] font-semibold text-slate-500">Phần III (${w.p3}đ)</span></th>
                   </tr>
                   <tr class="text-[10px]">
-                    <th class="py-1 border-l border-slate-200 dark:border-slate-700">N</th><th>H</th><th>V</th>
-                    <th class="py-1 border-l border-slate-200 dark:border-slate-700">N</th><th>H</th><th>V</th>
-                    <th class="py-1 border-l border-slate-200 dark:border-slate-700">N</th><th>H</th><th>V</th>
+                    <th class="py-1 border border-slate-300 dark:border-slate-700">Biết</th><th class="py-1 border border-slate-300 dark:border-slate-700">Hiểu</th><th class="py-1 border border-slate-300 dark:border-slate-700">VD</th>
+                    <th class="py-1 border border-slate-300 dark:border-slate-700">Biết</th><th class="py-1 border border-slate-300 dark:border-slate-700">Hiểu</th><th class="py-1 border border-slate-300 dark:border-slate-700">VD</th>
+                    <th class="py-1 border border-slate-300 dark:border-slate-700">Biết</th><th class="py-1 border border-slate-300 dark:border-slate-700">Hiểu</th><th class="py-1 border border-slate-300 dark:border-slate-700">VD</th>
+                    <th class="py-1 border border-slate-300 dark:border-slate-700 bg-emerald-50/50 dark:bg-emerald-950/30">Biết</th><th class="py-1 border border-slate-300 dark:border-slate-700 bg-emerald-50/50 dark:bg-emerald-950/30">Hiểu</th><th class="py-1 border border-slate-300 dark:border-slate-700 bg-emerald-50/50 dark:bg-emerald-950/30">VD</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                <tbody>
                   ${rows.map((r, ri) => {
-                    const rQ = (r.p1N||0)+(r.p1H||0)+(r.p1V||0)+(r.p2N||0)+(r.p2H||0)+(r.p2V||0)+(r.p3N||0)+(r.p3H||0)+(r.p3V||0);
-                    const rPts = ((r.p1N||0)+(r.p1H||0)+(r.p1V||0))*w.p1 + ((r.p2N||0)+(r.p2H||0)+(r.p2V||0))*w.p2 + ((r.p3N||0)+(r.p3H||0)+(r.p3V||0))*w.p3;
+                    const rN = (r.p1N||0)+(r.p2N||0)+(r.p3N||0);
+                    const rH = (r.p1H||0)+(r.p2H||0)+(r.p3H||0);
+                    const rV = (r.p1V||0)+(r.p2V||0)+(r.p3V||0);
+                    const rPts = ((r.p1N||0)+(r.p1H||0)+(r.p1V||0))*w.p1 + ((r.p2N||0)+(r.p2H||0)+(r.p2V||0))*sm.p2Unit + ((r.p3N||0)+(r.p3H||0)+(r.p3V||0))*w.p3;
                     const rPct = sm.totPts > 0 ? ((rPts / sm.totPts) * 100).toFixed(1) : '0.0';
                     const isRowDel = state.matrixDelConfirmIdx === ri;
                     const cellHtml = (f, pNum, lv) => {
@@ -5253,40 +5417,71 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                       const av = getAvail(r.topic, pNum, lv);
                       const short = val > av;
                       return `
-                        <td class="px-1 py-1.5 ${lv === 'N' ? 'border-l border-slate-200 dark:border-slate-700' : ''}">
-                          <input type="number" min="0" max="20" step="1" data-mrow="${ri}" data-mfield="${f}" value="${val}" class="js-matrix-cell w-11 px-1 py-1 rounded-lg border ${short ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300' : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'} text-center font-bold text-xs">
+                        <td class="px-1 py-1.5 border border-slate-200 dark:border-slate-700">
+                          <input type="number" min="0" max="20" step="1" data-mrow="${ri}" data-mfield="${f}" value="${val}" class="js-matrix-cell w-10 px-1 py-1 rounded-md border ${short ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300' : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'} text-center font-bold text-[11px]">
                           <div class="text-[9px] mt-0.5 ${short ? 'text-rose-600 font-extrabold' : 'text-slate-400'}">có ${av}</div>
                         </td>
                       `;
                     };
                     return `
-                    <tr>
-                      <td class="px-2 py-1.5 text-left">
-                        <input type="text" list="dlMatrixTopics" data-mrow="${ri}" value="${escapeHtml(r.topic)}" class="js-matrix-topic w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-xs">
+                    <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                      <td class="px-1.5 py-1.5 border border-slate-200 dark:border-slate-700 font-bold text-slate-500">${ri + 1}</td>
+                      <td class="px-1.5 py-1.5 border border-slate-200 dark:border-slate-700 text-left">
+                        <input type="text" list="dlMatrixChapters" data-mrow="${ri}" value="${escapeHtml(r.chapter || '')}" class="js-matrix-chapter w-full px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-[11px]">
+                      </td>
+                      <td class="px-1.5 py-1.5 border border-slate-200 dark:border-slate-700 text-left">
+                        <input type="text" list="dlMatrixTopics" data-mrow="${ri}" value="${escapeHtml(r.topic || '')}" class="js-matrix-topic w-full px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold text-[11px]">
                       </td>
                       ${cellHtml('p1N',1,'N')}${cellHtml('p1H',1,'H')}${cellHtml('p1V',1,'V')}
                       ${cellHtml('p2N',2,'N')}${cellHtml('p2H',2,'H')}${cellHtml('p2V',2,'V')}
                       ${cellHtml('p3N',3,'N')}${cellHtml('p3H',3,'H')}${cellHtml('p3V',3,'V')}
-                      <td class="px-2 py-1.5 font-extrabold border-l border-slate-200 dark:border-slate-700">${rQ}</td>
-                      <td class="px-2 py-1.5 font-bold text-indigo-700 dark:text-indigo-300">${rPts.toFixed(2)}</td>
-                      <td class="px-2 py-1.5 font-bold text-slate-600 dark:text-slate-400">${rPct}%</td>
-                      <td class="px-1.5 py-1.5">
-                        <button type="button" data-mrow="${ri}" class="js-matrix-del-row px-2 py-1 rounded-lg text-[10px] font-bold ${isRowDel ? 'bg-rose-600 text-white' : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'}">${isRowDel ? 'Xác nhận' : 'Xóa'}</button>
+                      <td class="px-1.5 py-1.5 border border-slate-200 dark:border-slate-700 font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50/30 dark:bg-emerald-950/10">${rN}</td>
+                      <td class="px-1.5 py-1.5 border border-slate-200 dark:border-slate-700 font-extrabold text-amber-700 dark:text-amber-300 bg-amber-50/30 dark:bg-amber-950/10">${rH}</td>
+                      <td class="px-1.5 py-1.5 border border-slate-200 dark:border-slate-700 font-extrabold text-rose-700 dark:text-rose-300 bg-rose-50/30 dark:bg-rose-950/10">${rV}</td>
+                      <td class="px-1.5 py-1.5 border border-slate-200 dark:border-slate-700 font-extrabold text-indigo-700 dark:text-indigo-300">${rPct}%</td>
+                      <td class="px-1 py-1.5 border border-slate-200 dark:border-slate-700">
+                        <button type="button" data-mrow="${ri}" class="js-matrix-del-row px-2 py-1 rounded-md text-[10px] font-bold ${isRowDel ? 'bg-rose-600 text-white' : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'}">${isRowDel ? 'Xác nhận' : 'Xóa'}</button>
                       </td>
                     </tr>
                   `;}).join('')}
                 </tbody>
+                <tfoot class="bg-slate-100/90 dark:bg-slate-800/90 font-extrabold text-slate-900 dark:text-slate-100">
+                  <tr>
+                    <td colspan="3" class="px-3 py-2 border border-slate-300 dark:border-slate-700 text-right">Tổng số câu / lệnh hỏi</td>
+                    <td class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.totP1N}</td><td class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.totP1H}</td><td class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.totP1V}</td>
+                    <td class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.totP2N}</td><td class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.totP2H}</td><td class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.totP2V}</td>
+                    <td class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.totP3N}</td><td class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.totP3H}</td><td class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.totP3V}</td>
+                    <td class="py-1.5 border border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-300">${sm.cntN}</td><td class="py-1.5 border border-slate-300 dark:border-slate-700 text-amber-700 dark:text-amber-300">${sm.cntH}</td><td class="py-1.5 border border-slate-300 dark:border-slate-700 text-rose-700 dark:text-rose-300">${sm.cntV}</td>
+                    <td colspan="2" class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.sumAllQ}</td>
+                  </tr>
+                  <tr>
+                    <td colspan="3" class="px-3 py-2 border border-slate-300 dark:border-slate-700 text-right">Tổng số điểm</td>
+                    <td colspan="3" class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.p1Pts.toFixed(2)}đ</td>
+                    <td colspan="3" class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.p2Pts.toFixed(2)}đ</td>
+                    <td colspan="3" class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.p3Pts.toFixed(2)}đ</td>
+                    <td class="py-1.5 border border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-300">${sm.ptsN.toFixed(2)}</td><td class="py-1.5 border border-slate-300 dark:border-slate-700 text-amber-700 dark:text-amber-300">${sm.ptsH.toFixed(2)}</td><td class="py-1.5 border border-slate-300 dark:border-slate-700 text-rose-700 dark:text-rose-300">${sm.ptsV.toFixed(2)}</td>
+                    <td colspan="2" class="py-1.5 border border-slate-300 dark:border-slate-700 ${ptsMismatch ? 'text-rose-600' : 'text-indigo-700 dark:text-indigo-300'}">${sm.totPts.toFixed(2)}đ</td>
+                  </tr>
+                  <tr>
+                    <td colspan="3" class="px-3 py-2 border border-slate-300 dark:border-slate-700 text-right">Tỉ lệ %</td>
+                    <td colspan="3" class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.pctP1}%</td>
+                    <td colspan="3" class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.pctP2}%</td>
+                    <td colspan="3" class="py-1.5 border border-slate-300 dark:border-slate-700">${sm.pctP3}%</td>
+                    <td class="py-1.5 border border-slate-300 dark:border-slate-700 text-emerald-700 dark:text-emerald-300">${sm.pctPtsN}%</td><td class="py-1.5 border border-slate-300 dark:border-slate-700 text-amber-700 dark:text-amber-300">${sm.pctPtsH}%</td><td class="py-1.5 border border-slate-300 dark:border-slate-700 text-rose-700 dark:text-rose-300">${sm.pctPtsV}%</td>
+                    <td colspan="2" class="py-1.5 border border-slate-300 dark:border-slate-700">100%</td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <button id="btnAddMatrixRow" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-extrabold">+ Thêm dòng chuyên đề</button>
-              <div class="text-[11px] text-slate-500">Tổng tỉ lệ điểm: <b>${sm.pctPtsN}% + ${sm.pctPtsH}% + ${sm.pctPtsV}% = ${sm.totPts > 0 ? sm.pctPtsN + sm.pctPtsH + sm.pctPtsV : 0}%</b></div>
+              <button id="btnAddMatrixRow" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-extrabold">+ Thêm dòng đơn vị kiến thức</button>
+              <div class="text-[11px] text-slate-500">Tổng tỉ lệ điểm 3 mức độ: <b>${sm.pctPtsN}% + ${sm.pctPtsH}% + ${sm.pctPtsV}% = ${sm.totPts > 0 ? sm.pctPtsN + sm.pctPtsH + sm.pctPtsV : 0}%</b></div>
             </div>
 
             <!-- Generate Exam Controls -->
             <div class="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 space-y-3">
-              <div class="font-extrabold text-sm text-indigo-900 dark:text-indigo-200">Sinh đề thi thử tự động từ Ma trận Công văn 7991</div>
+              <div class="font-extrabold text-sm text-indigo-900 dark:text-indigo-200">Sinh đề thi thử tự động theo Ma trận Công văn 7991</div>
               <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
                 <div class="sm:col-span-2">
                   <label class="block text-[10px] font-bold text-slate-500 mb-1">Tên đề thi</label>
@@ -5310,10 +5505,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 <div class="flex flex-wrap items-center gap-3">
                   <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer select-none">
                     <input id="chkMatrixAutoFill" type="checkbox" ${state.matrixAutoFill !== false ? 'checked' : ''} class="rounded">
-                    <span>Tự động bù câu cùng Phần &amp; Mức độ khi thiếu tồn kho</span>
+                    <span>Tự động bù câu cùng Phần và Mức độ khi thiếu tồn kho</span>
                   </label>
                   <select id="selMatrixMultiMode" class="px-2.5 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-800 text-xs font-bold">
-                    <option value="shuffle_same" ${(state.matrixMultiMode || 'shuffle_same') === 'shuffle_same' ? 'selected' : ''}>Nhiều mã đề: Đảo câu &amp; Đảo phương án từ 1 bộ gốc</option>
+                    <option value="shuffle_same" ${(state.matrixMultiMode || 'shuffle_same') === 'shuffle_same' ? 'selected' : ''}>Nhiều mã đề: Đảo câu và Đảo phương án từ 1 bộ gốc</option>
                     <option value="independent" ${state.matrixMultiMode === 'independent' ? 'selected' : ''}>Nhiều mã đề: Rút ngẫu nhiên độc lập từ Ngân hàng</option>
                   </select>
                 </div>
@@ -5322,11 +5517,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
             </div>
 
             ${genReport ? `
-              <div class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2.5">
+              <div class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div class="font-extrabold text-sm text-emerald-900 dark:text-emerald-200">Báo cáo đối khớp Ma trận — Đã sinh ${genReport.codes.length} mã đề (${genReport.codes.join(', ')})</div>
-                    <div class="text-xs text-emerald-800 dark:text-emerald-300">Khớp tuyệt đối chuyên đề + mức độ: <b>${genReport.exactMatched} câu</b> · Bù cùng mức độ: <b>${genReport.fallbackFilled} câu</b> · Thiếu: <b>${genReport.missing} câu</b> · Tỉ lệ thực tế: N ${genReport.actualPctN}% / H ${genReport.actualPctH}% / V ${genReport.actualPctV}%</div>
+                    <div class="text-xs text-emerald-800 dark:text-emerald-300">Khớp tuyệt đối: <b>${genReport.exactMatched} câu</b> | Bù cùng mức độ: <b>${genReport.fallbackFilled} câu</b> | Thiếu: <b>${genReport.missing} câu</b> | Tỉ lệ thực tế: Biết ${genReport.actualPctN}% / Hiểu ${genReport.actualPctH}% / Vận dụng ${genReport.actualPctV}%</div>
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5">
                     <button id="btnExportLastGenWordStudent" type="button" class="px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-extrabold">Word Đề HS (Không ĐA)</button>
@@ -5336,6 +5531,19 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                     <button id="btnOpenLastGenStudio" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold">Mở đề trong Studio</button>
                   </div>
                 </div>
+                ${firstGenExam ? `
+                  <details class="rounded-xl bg-white/80 dark:bg-slate-900/60 border border-emerald-200 dark:border-emerald-800 p-3">
+                    <summary class="cursor-pointer text-xs font-extrabold text-emerald-800 dark:text-emerald-300">Xem nhanh và Đổi nóng từng câu trong Mã đề ${escapeHtml(String(firstGenExam.examCode))} (${(firstGenExam.part1||[]).length + (firstGenExam.part2||[]).length + (firstGenExam.part3||[]).length} câu)</summary>
+                    <div class="mt-2 max-h-60 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                      ${[['part1','Phần I',1],['part2','Phần II',2],['part3','Phần III',3]].map(([pk, plbl, pnum]) => (firstGenExam[pk]||[]).map((q, qi) => `
+                        <div class="py-1.5 flex items-center justify-between gap-2">
+                          <div class="min-w-0 truncate"><span class="font-mono font-bold text-indigo-600">${escapeHtml(q.exId || '')}</span> <span class="font-bold">${plbl} Câu ${qi+1}:</span> ${escapeHtml(stripHtmlAndTex(q.question || q.stem || '').slice(0, 95))}</div>
+                          <button type="button" data-swappart="${pk}" data-swapidx="${qi}" data-swappnum="${pnum}" class="js-swap-gen-q px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold text-[10px] shrink-0 hover:bg-amber-200">Đổi câu khác</button>
+                        </div>
+                      `).join('')).join('')}
+                    </div>
+                  </details>
+                ` : ''}
               </div>
             ` : ''}
           </div>
@@ -5595,6 +5803,7 @@ function renderAdminView() {
                   <button id="btnManualCropHD" type="button" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">Chỉnh tay (mở đúng trang)</button>
                   ${(curQ.imageRaster && curQ.imageSvg) ? `<button id="btnToggleRasterSvg" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">Đổi 300 DPI ↔ TikZ/SVG</button>` : ''}
                   ${curQ.tikzCode ? `<button id="btnCopyTikzCode" type="button" class="px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold">Chép mã TikZ</button>` : ''}
+                  <button id="btnNormalizeTablesLatex" type="button" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold">Chuẩn hóa Bảng LaTeX</button>
                   ${curQ.image ? `<button id="btnClearFigAdmin" type="button" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 border border-rose-200 dark:border-rose-800 text-xs font-bold">Xóa hình</button>` : ''}
                 </div>
                 <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Mẹo nhanh: Chụp màn hình hình vẽ bất kỳ rồi nhấn <b>Ctrl + V</b> (hoặc <b>Cmd + V</b>) để dán thẳng vào ${formatQuestionPdfLabel(curQ, qIdx)}</div>
@@ -6202,12 +6411,117 @@ function renderAdminView() {
       const btnPReset = document.getElementById('btnPracticeReset');
       if (btnPReset) btnPReset.addEventListener('click', () => { state.practiceState = { answers: {}, checked: {}, wrongOnly: false }; renderApp(); });
 
+      const saveExamDraftNow = () => {
+        if (!state.examState || state.examState.submitted) return;
+        try {
+          localStorage.setItem('tme_exam_draft_' + String(state.examState.examCode || 'quick'), JSON.stringify({
+            answers: state.examState.answers || {},
+            flagged: state.examState.flagged || {},
+            scratchpad: state.examState.scratchpad || '',
+            viewMode: state.examState.viewMode || 'full',
+            currentQIdx: state.examState.currentQIdx || 0
+          }));
+        } catch (_) {}
+      };
+
       document.querySelectorAll('.js-jump-exam-q').forEach(btn => {
         btn.addEventListener('click', () => {
+          const qi = Number(btn.dataset.qidx);
+          const qp = Number(btn.dataset.qpart || 1);
+          if (state.examState && state.examState.viewMode === 'single' && !isNaN(qi)) {
+            state.examState.currentQIdx = qi;
+            saveExamDraftNow();
+            renderApp();
+            return;
+          }
+          if (state.examState && state.examState.viewMode === 'section' && state.examState.activeSectionPart !== qp) {
+            state.examState.activeSectionPart = qp;
+            renderApp();
+            setTimeout(() => { const el2 = document.getElementById(btn.dataset.jumpQ); if (el2) el2.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 40);
+            return;
+          }
           const el = document.getElementById(btn.dataset.jumpQ);
           if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
       });
+
+      document.querySelectorAll('.js-exam-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!state.examState) return;
+          state.examState.viewMode = btn.dataset.examMode;
+          saveExamDraftNow();
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('.js-exam-sec-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!state.examState) return;
+          state.examState.activeSectionPart = Number(btn.dataset.secPart || 1);
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('.js-flag-exam-q').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!state.examState) return;
+          if (!state.examState.flagged) state.examState.flagged = {};
+          const idx = Number(btn.dataset.flagQ);
+          state.examState.flagged[idx] = !state.examState.flagged[idx];
+          saveExamDraftNow();
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('.js-omr-filter').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!state.examState) return;
+          state.examState.omrFilter = btn.dataset.omrFilter;
+          renderApp();
+        });
+      });
+
+      const btnPrevQ = document.getElementById('btnExamPrevQ');
+      if (btnPrevQ && state.examState) btnPrevQ.addEventListener('click', () => {
+        state.examState.currentQIdx = Math.max(0, (state.examState.currentQIdx || 0) - 1);
+        saveExamDraftNow(); renderApp();
+      });
+      const btnNextQ = document.getElementById('btnExamNextQ');
+      if (btnNextQ && state.examState) btnNextQ.addEventListener('click', () => {
+        state.examState.currentQIdx = Math.min(state.examState.questions.length - 1, (state.examState.currentQIdx || 0) + 1);
+        saveExamDraftNow(); renderApp();
+      });
+
+      const btnTogScr = document.getElementById('btnToggleScratchpad');
+      if (btnTogScr && state.examState) btnTogScr.addEventListener('click', () => { state.examState.showScratchpad = !state.examState.showScratchpad; renderApp(); });
+      const btnClrScr = document.getElementById('btnClearScratchpad');
+      if (btnClrScr && state.examState) btnClrScr.addEventListener('click', () => { state.examState.scratchpad = ''; saveExamDraftNow(); renderApp(); });
+      const txtScr = document.getElementById('txtExamScratchpad');
+      if (txtScr && state.examState) txtScr.addEventListener('input', e => { state.examState.scratchpad = e.target.value; saveExamDraftNow(); });
+
+      if (!window.__tmeExamKeyBound) {
+        window.__tmeExamKeyBound = true;
+        window.addEventListener('keydown', e => {
+          if (state.activeView !== 'exam' || !state.examState || !state.examState.started || state.examState.submitted) return;
+          if (state.examState.viewMode !== 'single') return;
+          const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+          if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+          const es = state.examState;
+          if (e.key === 'ArrowRight' && es.currentQIdx < es.questions.length - 1) { es.currentQIdx++; renderApp(); }
+          else if (e.key === 'ArrowLeft' && es.currentQIdx > 0) { es.currentQIdx--; renderApp(); }
+          else if (e.key.toLowerCase() === 'f') {
+            es.flagged = es.flagged || {};
+            es.flagged[es.currentQIdx] = !es.flagged[es.currentQIdx];
+            renderApp();
+          } else if (['a','b','c','d'].includes(e.key.toLowerCase())) {
+            const q = es.questions[es.currentQIdx];
+            if (q && q.type === 'mcq') {
+              es.answers[es.currentQIdx] = e.key.toUpperCase();
+              renderApp();
+            }
+          }
+        });
+      }
 
       const selMockCode = document.getElementById('selMockExamCode');
       if (selMockCode) selMockCode.addEventListener('change', (e) => {
@@ -6363,17 +6677,154 @@ function renderAdminView() {
         bindSel('selBankPart', 'bankFilterPart');
         bindSel('selBankTopic', 'bankFilterTopic');
 
+        const bindBankRowActionListeners = () => {
+          document.querySelectorAll('.js-bank-select').forEach(chk => {
+            chk.addEventListener('change', e => {
+              const set = new Set(state.bankSelectedIds || []);
+              if (e.target.checked) set.add(chk.dataset.bankId); else set.delete(chk.dataset.bankId);
+              state.bankSelectedIds = Array.from(set);
+              state.bankBatchDeleteConfirm = false;
+              renderApp();
+            });
+          });
+          document.querySelectorAll('.js-bank-preview-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              state.bankPreviewItem = ensureQuestionBankSynced().find(b => b.bankId === btn.dataset.bankId) || null;
+              renderApp();
+            });
+          });
+          document.querySelectorAll('.js-bank-edit-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const found = ensureQuestionBankSynced().find(b => b.bankId === btn.dataset.bankId);
+              if (!found) return;
+              state.bankEditorDraft = JSON.parse(JSON.stringify(found));
+              if (!state.bankEditorDraft.options) state.bankEditorDraft.options = { A: '', B: '', C: '', D: '' };
+              if (!Array.isArray(state.bankEditorDraft.subItems) || state.bankEditorDraft.subItems.length < 4) {
+                state.bankEditorDraft.subItems = [{ text: '', answer: true }, { text: '', answer: false }, { text: '', answer: true }, { text: '', answer: false }];
+              }
+              state.bankEditorOpen = true;
+              renderApp();
+            });
+          });
+          document.querySelectorAll('.js-bank-dup-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const bank = ensureQuestionBankSynced();
+              const found = bank.find(b => b.bankId === btn.dataset.bankId);
+              if (!found) return;
+              const copy = JSON.parse(JSON.stringify(found));
+              copy.bankId = 'bk_dup_' + Date.now();
+              copy.question = (copy.question || copy.stem || '') + ' (Bản sao)';
+              copy.stem = copy.question;
+              copy.fingerprint = copy.type + ':' + stripHtmlAndTex(copy.question).replace(/\s+/g, ' ').trim().slice(0, 90).toLowerCase() + '_' + Date.now();
+              copy.sourceLabel = 'Nhân bản từ Ngân hàng';
+              bank.unshift(copy);
+              safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+              showToast('Đã nhân bản câu hỏi thành công!', 'success');
+              renderApp();
+            });
+          });
+          document.querySelectorAll('.js-bank-del-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const id = btn.dataset.bankId;
+              if (state.bankDeleteConfirmId !== id) { state.bankDeleteConfirmId = id; renderApp(); return; }
+              const bank = ensureQuestionBankSynced();
+              const idx = bank.findIndex(b => b.bankId === id);
+              if (idx !== -1) {
+                const removed = bank.splice(idx, 1)[0];
+                if (!Array.isArray(state.portalData.deletedBankIds)) state.portalData.deletedBankIds = [];
+                if (removed.fingerprint && !state.portalData.deletedBankIds.includes(removed.fingerprint)) state.portalData.deletedBankIds.push(removed.fingerprint);
+                state.bankSelectedIds = (state.bankSelectedIds || []).filter(x => x !== id);
+                state.bankDeleteConfirmId = null;
+                safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+                showToast('Đã xóa câu hỏi khỏi Ngân hàng (không tự nạp lại).', 'info');
+                renderApp();
+              }
+            });
+          });
+          document.querySelectorAll('.js-bank-exid').forEach(inp => {
+            inp.addEventListener('change', e => {
+              const item = ensureQuestionBankSynced().find(b => b.bankId === inp.dataset.bankId);
+              if (!item) return;
+              const parsed = parseExIdParts(e.target.value);
+              if (!parsed) { showToast('Map ID chưa đúng chuẩn [0|1|2][D|H|X][1-6][N|H|V][1-5]-[1-3]', 'warning'); e.target.value = item.exId; return; }
+              item.exId = parsed.exId; item.grade = parsed.grade; item.subj = parsed.subj; item.level = parsed.level;
+              safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+              showToast(`Đã cập nhật Map ID ${item.exId}`, 'success');
+              renderApp();
+            });
+          });
+          document.querySelectorAll('.js-bank-level').forEach(sel => {
+            sel.addEventListener('change', e => {
+              const item = ensureQuestionBankSynced().find(b => b.bankId === sel.dataset.bankId);
+              if (!item) return;
+              item.level = e.target.value;
+              item.exId = String(item.exId || '[2D1N1-1]').replace(/^(\[[012][DHX][1-6])[NHV]/, '$1' + item.level);
+              safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+              renderApp();
+            });
+          });
+        };
+
+        const bindPaginationListeners = () => {
+          const selPS = document.getElementById('selBankPageSize');
+          if (selPS) selPS.addEventListener('change', e => { state.bankPageSize = Number(e.target.value) || 20; state.bankPage = 1; refreshBankListPartial(); });
+          const btnPrev = document.getElementById('btnBankPrevPage');
+          if (btnPrev) btnPrev.addEventListener('click', () => { state.bankPage = Math.max(1, (state.bankPage || 1) - 1); refreshBankListPartial(); });
+          const btnNext = document.getElementById('btnBankNextPage');
+          if (btnNext) btnNext.addEventListener('click', () => { state.bankPage = (state.bankPage || 1) + 1; refreshBankListPartial(); });
+        };
+
+        const refreshBankListPartial = () => {
+          const host = document.getElementById('bankTableHost');
+          const pag = document.getElementById('bankPaginationBar');
+          const cnt = document.getElementById('bankCountBadge');
+          if (!host) { renderApp(); return; }
+          const res = renderBankTableRowsAndPaginationHtml();
+          host.innerHTML = res.rowsHtml;
+          if (pag) pag.innerHTML = res.pagHtml;
+          if (cnt) cnt.textContent = String(res.filteredCount);
+          bindBankRowActionListeners();
+          bindPaginationListeners();
+        };
+
+        document.querySelectorAll('.js-bank-tree-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state[btn.dataset.treeKey] = btn.dataset.treeVal;
+            state.bankPage = 1;
+            renderApp();
+          });
+        });
+
+        const btnClrFilt = document.getElementById('btnClearBankFilters');
+        if (btnClrFilt) btnClrFilt.addEventListener('click', () => {
+          state.bankFilterGrade = 'all'; state.bankFilterSubj = 'all'; state.bankFilterLevel = 'all';
+          state.bankFilterPart = 'all'; state.bankFilterTopic = 'all'; state.bankFilterQuery = '';
+          state.bankOnlyIssues = false; state.bankPage = 1;
+          renderApp();
+        });
+
+        const btnClPv = document.getElementById('btnCloseBankPreview');
+        if (btnClPv) btnClPv.addEventListener('click', () => { state.bankPreviewItem = null; renderApp(); });
+
+        bindPaginationListeners();
+
+        let bankSearchTimer = null;
         const inpBQ = document.getElementById('inpBankSearch');
         if (inpBQ) inpBQ.addEventListener('input', e => {
           state.bankFilterQuery = e.target.value;
-          const pos = e.target.selectionStart;
-          renderApp();
-          const el = document.getElementById('inpBankSearch');
-          if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+          state.bankPage = 1;
+          if (bankSearchTimer) clearTimeout(bankSearchTimer);
+          bankSearchTimer = setTimeout(refreshBankListPartial, 120);
         });
 
         const btnIssues = document.getElementById('btnToggleBankIssues');
-        if (btnIssues) btnIssues.addEventListener('click', () => { state.bankOnlyIssues = !state.bankOnlyIssues; renderApp(); });
+        if (btnIssues) btnIssues.addEventListener('click', () => { state.bankOnlyIssues = !state.bankOnlyIssues; state.bankPage = 1; renderApp(); });
+        document.querySelectorAll('.js-bank-preview-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.bankPreviewItem = ensureQuestionBankSynced().find(b => b.bankId === btn.dataset.bankId) || null;
+            renderApp();
+          });
+        });
 
         const chkAll = document.getElementById('chkBankSelectAll');
         if (chkAll) chkAll.addEventListener('change', e => {
@@ -6825,6 +7276,19 @@ function renderAdminView() {
           });
         });
 
+        const selP2M = document.getElementById('selMatrixP2Mode');
+        if (selP2M) selP2M.addEventListener('change', e => { state.matrixP2Mode = e.target.value; renderApp(); });
+
+        document.querySelectorAll('.js-matrix-chapter').forEach(inp => {
+          inp.addEventListener('change', e => {
+            const ri = Number(inp.dataset.mrow);
+            if (state.matrixRows && state.matrixRows[ri]) {
+              state.matrixRows[ri].chapter = String(e.target.value || '').trim() || state.matrixRows[ri].chapter;
+              renderApp();
+            }
+          });
+        });
+
         document.querySelectorAll('.js-matrix-topic').forEach(inp => {
           inp.addEventListener('change', e => {
             const ri = Number(inp.dataset.mrow);
@@ -6832,6 +7296,28 @@ function renderAdminView() {
               state.matrixRows[ri].topic = String(e.target.value || '').trim() || state.matrixRows[ri].topic;
               renderApp();
             }
+          });
+        });
+
+        document.querySelectorAll('.js-swap-gen-q').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const rep = state.lastMatrixGenReport;
+            if (!rep || !rep.firstExamCode) return;
+            const ex = (state.portalData.mockExams || []).find(e => String(e.examCode) === String(rep.firstExamCode));
+            if (!ex) return;
+            const pk = btn.dataset.swappart, qi = Number(btn.dataset.swapidx), pnum = Number(btn.dataset.swappnum);
+            const cur = ex[pk] && ex[pk][qi];
+            if (!cur) return;
+            const usedFp = new Set([...(ex.part1||[]),...(ex.part2||[]),...(ex.part3||[])].map(x => x.fingerprint || x.bankId));
+            const bank = ensureQuestionBankSynced();
+            const cand = bank.find(b => b.part === pnum && b.topic === cur.topic && b.level === cur.level && !usedFp.has(b.fingerprint) && !usedFp.has(b.bankId))
+              || bank.find(b => b.part === pnum && b.level === cur.level && !usedFp.has(b.fingerprint) && !usedFp.has(b.bankId))
+              || bank.find(b => b.part === pnum && !usedFp.has(b.fingerprint) && !usedFp.has(b.bankId));
+            if (!cand) { showToast('Không còn câu hỏi dự phòng khác cùng phần trong Ngân hàng để đổi', 'warning'); return; }
+            ex[pk][qi] = Object.assign(JSON.parse(JSON.stringify(cand)), { id: qi + 1, part: pnum, partIdx: qi + 1 });
+            safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+            showToast(`Đã đổi nóng Câu ${qi + 1} sang mã ${cand.exId}!`, 'success');
+            renderApp();
           });
         });
 
@@ -7081,8 +7567,8 @@ function renderAdminView() {
 
         const btnExpSpecWord = document.getElementById('btnExportMatrixSpecWord');
         if (btnExpSpecWord) btnExpSpecWord.addEventListener('click', () => {
-          const sm = computeMatrixSummary(state.matrixRows || [], w);
-          exportMatrixSpec7991ToWord(state.matrixRows || [], w, sm);
+          const sm = computeMatrixSummary(state.matrixRows || [], w, state.matrixP2Mode || 'question');
+          exportMatrixSpec7991ToWord(state.matrixRows || [], w, sm, state.matrixP2Mode || 'question');
         });
 
         const getLastGenExams = () => {
@@ -7111,36 +7597,63 @@ function renderAdminView() {
 
         const btnExpMatWord = document.getElementById('btnExportMatrixWord');
         if (btnExpMatWord) btnExpMatWord.addEventListener('click', () => {
-          const sm = computeMatrixSummary(state.matrixRows || [], w);
-          exportMatrix7991ToWord(state.matrixRows || [], w, sm);
+          const sm = computeMatrixSummary(state.matrixRows || [], w, state.matrixP2Mode || 'question');
+          exportMatrix7991ToWord(state.matrixRows || [], w, sm, state.matrixP2Mode || 'question');
         });
         const btnExpMatTex = document.getElementById('btnExportMatrixTex');
         if (btnExpMatTex) btnExpMatTex.addEventListener('click', () => {
-          const sm = computeMatrixSummary(state.matrixRows || [], w);
-          exportMatrix7991ToLatex(state.matrixRows || [], w, sm);
+          const sm = computeMatrixSummary(state.matrixRows || [], w, state.matrixP2Mode || 'question');
+          exportMatrix7991ToLatex(state.matrixRows || [], w, sm, state.matrixP2Mode || 'question');
         });
 
         const btnExpMat = document.getElementById('btnExportMatrixExcel');
         if (btnExpMat) btnExpMat.addEventListener('click', async () => {
           if (!window.ExcelJS) { showToast('Đang tải thư viện ExcelJS...', 'warning'); return; }
-          const sm = computeMatrixSummary(state.matrixRows || [], w);
+          const p2m = state.matrixP2Mode || 'question';
+          const sm = computeMatrixSummary(state.matrixRows || [], w, p2m);
           const wb = new window.ExcelJS.Workbook();
           const ws = wb.addWorksheet('Ma_Tran_7991');
-          ws.addRow(['MA TRẬN ĐỀ KIỂM TRA CHUẨN CÔNG VĂN 7991 — TECHMATHEDU 2027 (KHÔNG TỰ LUẬN)']);
-          ws.addRow(['Chuyên đề', `P1-N (${w.p1}đ)`, 'P1-H', 'P1-V', `P2-N (${w.p2}đ)`, 'P2-H', 'P2-V', `P3-N (${w.p3}đ)`, 'P3-H', 'P3-V', 'Tổng câu', 'Tổng điểm', '% điểm']);
-          (state.matrixRows || []).forEach(r => {
-            const rQ = (r.p1N||0)+(r.p1H||0)+(r.p1V||0)+(r.p2N||0)+(r.p2H||0)+(r.p2V||0)+(r.p3N||0)+(r.p3H||0)+(r.p3V||0);
-            const rPts = ((r.p1N||0)+(r.p1H||0)+(r.p1V||0))*w.p1 + ((r.p2N||0)+(r.p2H||0)+(r.p2V||0))*w.p2 + ((r.p3N||0)+(r.p3H||0)+(r.p3V||0))*w.p3;
-            const rPct = sm.totPts > 0 ? Number(((rPts / sm.totPts) * 100).toFixed(1)) : 0;
-            ws.addRow([r.topic, r.p1N||0, r.p1H||0, r.p1V||0, r.p2N||0, r.p2H||0, r.p2V||0, r.p3N||0, r.p3H||0, r.p3V||0, rQ, Number(rPts.toFixed(2)), rPct + '%']);
+          ws.addRow(['KHUNG MA TRẬN ĐỀ KIỂM TRA ĐỊNH KỲ MÔN TOÁN THPT — CÔNG VĂN 7991/BGDĐT-GDTrH']);
+          ws.mergeCells('A1:P1');
+          ws.addRow(['TT', 'Chủ đề / Chương', 'Nội dung / Đơn vị kiến thức', 'Mức độ đánh giá (TNKQ)', '', '', '', '', '', '', '', '', 'Tổng', '', '', 'Tỉ lệ % điểm']);
+          ws.addRow(['', '', '', `Nhiều lựa chọn (P1 - ${w.p1}đ)`, '', '', `Đúng - Sai (P2 - ${sm.p2Unit.toFixed(2)}đ)`, '', '', `Trả lời ngắn (P3 - ${w.p3}đ)`, '', '', 'Biết', 'Hiểu', 'VD', '']);
+          ws.addRow(['', '', '', 'Biết', 'Hiểu', 'VD', 'Biết', 'Hiểu', 'VD', 'Biết', 'Hiểu', 'VD', '', '', '', '']);
+          ws.mergeCells('A2:A4'); ws.mergeCells('B2:B4'); ws.mergeCells('C2:C4'); ws.mergeCells('P2:P4');
+          ws.mergeCells('D2:L2'); ws.mergeCells('M2:O2');
+          ws.mergeCells('D3:F3'); ws.mergeCells('G3:I3'); ws.mergeCells('J3:L3');
+          ws.mergeCells('M3:M4'); ws.mergeCells('N3:N4'); ws.mergeCells('O3:O4');
+          (state.matrixRows || []).forEach((r, idx) => {
+            const chap = r.chapter || inferChapterFromTopic(r.topic);
+            const rN = (r.p1N||0)+(r.p2N||0)+(r.p3N||0), rH = (r.p1H||0)+(r.p2H||0)+(r.p3H||0), rV = (r.p1V||0)+(r.p2V||0)+(r.p3V||0);
+            const rPts = ((r.p1N||0)+(r.p1H||0)+(r.p1V||0))*w.p1 + ((r.p2N||0)+(r.p2H||0)+(r.p2V||0))*sm.p2Unit + ((r.p3N||0)+(r.p3H||0)+(r.p3V||0))*w.p3;
+            const rPct = sm.totPts > 0 ? ((rPts / sm.totPts) * 100).toFixed(1) + '%' : '0.0%';
+            ws.addRow([idx+1, chap, r.topic, r.p1N||0, r.p1H||0, r.p1V||0, r.p2N||0, r.p2H||0, r.p2V||0, r.p3N||0, r.p3H||0, r.p3V||0, rN, rH, rV, rPct]);
           });
-          ws.addRow(['TỔNG CỘNG', sm.totP1N, sm.totP1H, sm.totP1V, sm.totP2N, sm.totP2H, sm.totP2V, sm.totP3N, sm.totP3H, sm.totP3V, sm.sumAllQ, Number(sm.totPts.toFixed(2)), '100%']);
-          ws.addRow([`Tỉ lệ điểm: Biết (N) ${sm.pctPtsN}% | Hiểu (H) ${sm.pctPtsH}% | Vận dụng (V) ${sm.pctPtsV}%`]);
+          const rTotQ = ws.addRow(['Tổng số câu / lệnh hỏi', '', '', sm.totP1N, sm.totP1H, sm.totP1V, sm.totP2N, sm.totP2H, sm.totP2V, sm.totP3N, sm.totP3H, sm.totP3V, sm.cntN, sm.cntH, sm.cntV, sm.sumAllQ]);
+          ws.mergeCells(`A${rTotQ.number}:C${rTotQ.number}`);
+          const rTotP = ws.addRow(['Tổng số điểm', '', '', Number(sm.p1Pts.toFixed(2)), '', '', Number(sm.p2Pts.toFixed(2)), '', '', Number(sm.p3Pts.toFixed(2)), '', '', Number(sm.ptsN.toFixed(2)), Number(sm.ptsH.toFixed(2)), Number(sm.ptsV.toFixed(2)), Number(sm.totPts.toFixed(2))]);
+          ws.mergeCells(`A${rTotP.number}:C${rTotP.number}`); ws.mergeCells(`D${rTotP.number}:F${rTotP.number}`); ws.mergeCells(`G${rTotP.number}:I${rTotP.number}`); ws.mergeCells(`J${rTotP.number}:L${rTotP.number}`);
+          const rTotPct = ws.addRow(['Tỉ lệ %', '', '', sm.pctP1 + '%', '', '', sm.pctP2 + '%', '', '', sm.pctP3 + '%', '', '', sm.pctPtsN + '%', sm.pctPtsH + '%', sm.pctPtsV + '%', '100%']);
+          ws.mergeCells(`A${rTotPct.number}:C${rTotPct.number}`); ws.mergeCells(`D${rTotPct.number}:F${rTotPct.number}`); ws.mergeCells(`G${rTotPct.number}:I${rTotPct.number}`); ws.mergeCells(`J${rTotPct.number}:L${rTotPct.number}`);
+          ws.columns = [{width:5},{width:26},{width:30},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:12}];
+
+          // Sheet 2: Bản Đặc Tả 7991
+          const ws2 = wb.addWorksheet('Ban_Dac_Ta_7991');
+          ws2.addRow(['BẢN ĐẶC TẢ ĐỀ KIỂM TRA ĐỊNH KỲ — PHỤ LỤC II CÔNG VĂN 7991/BGDĐT']);
+          ws2.mergeCells('A1:M1');
+          ws2.addRow(['TT', 'Chủ đề / Chương', 'Nội dung / Đơn vị kiến thức', 'Yêu cầu cần đạt (Biết / Hiểu / Vận dụng)', 'P1-B', 'P1-H', 'P1-VD', 'P2-B', 'P2-H', 'P2-VD', 'P3-B', 'P3-H', 'P3-VD']);
+          (state.matrixRows || []).forEach((r, idx) => {
+            const chap = r.chapter || inferChapterFromTopic(r.topic);
+            const yccd = `Nhận biết, thông hiểu và vận dụng kiến thức thuộc ${r.topic}.`;
+            ws2.addRow([idx+1, chap, r.topic, yccd, r.p1N||0, r.p1H||0, r.p1V||0, r.p2N||0, r.p2H||0, r.p2V||0, r.p3N||0, r.p3H||0, r.p3V||0]);
+          });
+          ws2.columns = [{width:5},{width:26},{width:28},{width:42},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7}];
+
           const buf = await wb.xlsx.writeBuffer();
           const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-          const a = document.createElement('a'); a.href = url; a.download = 'Ma-Tran-7991-TechMathEdu.xlsx'; a.click();
+          const a = document.createElement('a'); a.href = url; a.download = 'CongVan7991-MaTran-DacTa-TechMathEdu.xlsx'; a.click();
           URL.revokeObjectURL(url);
-          showToast('Đã xuất Ma trận Công văn 7991 ra file Excel!', 'success');
+          showToast('Đã xuất Excel 2 Sheet chuẩn Phụ lục I & II Công văn 7991!', 'success');
         });
         return;
       }
@@ -8834,6 +9347,33 @@ Trả về JSON duy nhất: {"analysis":"...","svg":"<svg ...>...</svg>","tikz":
             showToast('Đã khôi phục hiển thị Ảnh gốc 300 DPI cho câu này!', 'info');
             renderApp();
           }
+        });
+      }
+
+      const btnNormTbl = document.getElementById('btnNormalizeTablesLatex');
+      if (btnNormTbl && target) {
+        btnNormTbl.addEventListener('click', () => {
+          const allQs = target.getQuestions ? target.getQuestions() : [];
+          let converted = 0;
+          const sepRe = /\|\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|/;
+          allQs.forEach((q, qi) => {
+            const refQ = getAdminTargetQuestionRef(target, qi);
+            if (!refQ) return;
+            const raw = String(refQ.question || refQ.stem || '');
+            if (sepRe.test(raw)) {
+              const rendered = formatQuestionStemHtml(raw, !!refQ.image);
+              const m = rendered.match(/\$\$\\begin\{array\}[\s\S]*?\\end\{array\}\$\$/);
+              if (m) {
+                const stripped = raw.replace(/\|[^\n]*\|[:\-\s|]+\|[\s\S]*?\|/g, m[0]);
+                refQ.question = stripped;
+                if (refQ.stem) refQ.stem = stripped;
+                converted++;
+              }
+            }
+          });
+          safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+          showToast(converted ? `Đã chuẩn hóa ${converted} câu chứa bảng sang 100% LaTeX array!` : 'Tất cả bảng trong đề/bài này đã chuẩn LaTeX!', converted ? 'success' : 'info');
+          renderApp();
         });
       }
 

@@ -839,7 +839,7 @@
     }
 
     async function callGeminiPdfPhase(apiKey, base64Pdf, promptText) {
-      const seedModels = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+      const seedModels = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-helium', 'gemini-3.1-pro-preview', 'gemini-3.8-flash', 'gemini-2.5-flash'];
       const discovered = await discoverActiveGeminiModels(apiKey);
       const modelNames = Array.from(new Set([...seedModels, ...discovered]));
       const errors = [];
@@ -880,22 +880,46 @@
       throw new Error(errors[0] || 'Không kết nối được Gemini API');
     }
 
-    async function callGeminiImagePhase(apiKey, base64Img, mimeType, promptText) {
-      const seedModels = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+    async function callGeminiImagePhase(apiKey, base64Img, mimeType, promptText, options = {}) {
+      const deepAnalysis = !!options.deepAnalysis;
       const discovered = await discoverActiveGeminiModels(apiKey);
-      const modelNames = Array.from(new Set([...seedModels, ...discovered]));
+      const flagshipDiscovered = discovered.filter(m => /4-carbon|4-neon|helium|4-hydrogen|3\.1-pro|3-pro|pro|thinking/i.test(m));
+      const otherDiscovered = discovered.filter(m => !/4-carbon|4-neon|helium|4-hydrogen|3\.1-pro|3-pro|pro|thinking/i.test(m));
+      const seedModels = deepAnalysis
+        ? ['gemini-4-carbon', 'gemini-4-neon', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-3.1-pro-preview', 'gemini-3.8-flash', 'gemini-2.5-pro', 'gemini-2.5-flash', ...flagshipDiscovered, ...otherDiscovered]
+        : ['gemini-helium', 'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-2.5-flash', ...discovered];
+      const modelNames = Array.from(new Set(seedModels));
       const errors = [];
+
+      const invokeModel = async (modelName, useThinking) => {
+        const genCfg = { responseMimeType: 'application/json', temperature: deepAnalysis ? 0.1 : 0.05 };
+        if (useThinking) {
+          if (/gemini-(4-neon|helium|4-hydrogen)/i.test(modelName)) {
+            genCfg.thinkingConfig = { thinkingLevel: 'XHIGH' };
+          } else if (/gemini-(4-|3\.)/i.test(modelName)) {
+            genCfg.thinkingConfig = { thinkingLevel: 'HIGH' };
+          } else if (/2\.5-(pro|flash)|thinking/i.test(modelName)) {
+            genCfg.thinkingConfig = { thinkingBudget: /pro/i.test(modelName) ? 16384 : 8192 };
+          }
+        }
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Img } }] }],
+            generationConfig: genCfg
+          })
+        });
+        const data = await resp.json().catch(() => ({}));
+        return { resp, data };
+      };
+
       for (const modelName of modelNames) {
         try {
-          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Img } }] }],
-              generationConfig: { responseMimeType: 'application/json', temperature: 0.05 }
-            })
-          });
-          const data = await resp.json().catch(() => ({}));
+          let { resp, data } = await invokeModel(modelName, deepAnalysis);
+          if (!resp.ok && deepAnalysis && resp.status === 400 && /thinking/i.test(data?.error?.message || '')) {
+            ({ resp, data } = await invokeModel(modelName, false));
+          }
           if (!resp.ok) {
             const msg = data?.error?.message || `HTTP ${resp.status}`;
             if (/API_KEY_INVALID|API key not valid/i.test(msg)) throw new Error('Gemini API Key không hợp lệ — vui lòng kiểm tra lại mã AIzaSy');
@@ -903,9 +927,13 @@
             throw new Error(`${modelName}: ${msg}`);
           }
           const parts = data?.candidates?.[0]?.content?.parts || [];
-          const rawJson = parts.map(p => p.text || '').join('').trim();
+          // Exclude internal thinking parts when Gemini 2.5 Pro/Flash Deep Thinking is active
+          const answerParts = parts.filter(p => !p.thought && typeof p.text === 'string');
+          const rawJson = (answerParts.length ? answerParts : parts).map(p => p.text || '').join('').trim();
           if (!rawJson) throw new Error(`${modelName}: Không nhận được dữ liệu`);
-          return safeParseGeminiJson(rawJson);
+          const parsed = safeParseGeminiJson(rawJson);
+          if (parsed && typeof parsed === 'object') parsed._usedModel = modelName;
+          return parsed;
         } catch (err) {
           if (/API_KEY_INVALID|API key not valid|không hợp lệ/i.test(err.message)) throw err;
           errors.push(err.message);
@@ -2957,6 +2985,48 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       `;
     }
 
+    function getYccdCatalogForTopic(topic) {
+      const t = String(topic || '').trim();
+      const base = t || 'Đơn vị kiến thức';
+      return {
+        N: [
+          `Nhận biết khái niệm, định nghĩa và công thức cơ bản về ${base}.`,
+          `Đọc được thông tin trực tiếp từ bảng số liệu, đồ thị hoặc bảng biến thiên liên quan đến ${base}.`,
+          `Xác định đúng yếu tố đặc trưng (tọa độ, vectơ, cực trị, tiệm cận, xác suất) của ${base}.`
+        ],
+        H: [
+          `Thông hiểu phương pháp biến đổi, tính toán và giải bài toán chuẩn về ${base}.`,
+          `Phân tích được mối liên hệ giữa biểu thức đại số và tính chất hình học/đồ thị của ${base}.`,
+          `Thiết lập và giải được mô hình toán học ở mức độ thông hiểu thuộc ${base}.`
+        ],
+        V: [
+          `Vận dụng tổng hợp kiến thức ${base} để giải bài toán tối ưu và ứng dụng thực tiễn.`,
+          `Kết hợp linh hoạt ${base} với các chuyên đề liên quan để giải quyết bài toán tổng hợp.`
+        ]
+      };
+    }
+
+    function getCurriculumChaptersByGrade(gradeKey) {
+      const grades = (state.portalData && state.portalData.grades) || {};
+      const keys = gradeKey === 'all' ? ['12', '11', '10'] : [String(gradeKey || '12')];
+      const out = [];
+      keys.forEach(gk => {
+        const gObj = grades[gk];
+        if (!gObj || !Array.isArray(gObj.chapters)) return;
+        gObj.chapters.forEach(ch => {
+          out.push({
+            grade: gk,
+            chapterTitle: ch.title || ch.code || 'Chương',
+            lessons: (ch.lessons || []).map(ls => ({
+              id: ls.id,
+              title: ls.title || ls.badge || 'Bài học'
+            }))
+          });
+        });
+      });
+      return out;
+    }
+
     function renderOfficialSpec7991DocumentHtml(rows, sm) {
       return `
         <div class="bg-white dark:bg-slate-900 rounded-2xl border-2 border-slate-300 dark:border-slate-700 p-5 sm:p-7 shadow-md space-y-5">
@@ -2985,9 +3055,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                   const rH = (r.p1H||0)+(r.p2H||0)+(r.p3H||0);
                   const rV = (r.p1V||0)+(r.p2V||0)+(r.p3V||0);
                   const yccd = [
-                    rN ? `<div><b>Biết:</b> Nhận biết khái niệm, công thức, tính chất cơ bản của ${escapeHtml(r.topic)}.</div>` : '',
-                    rH ? `<div><b>Hiểu:</b> Thông hiểu phương pháp biến đổi, phân tích đồ thị / bảng biến thiên và giải bài toán chuẩn về ${escapeHtml(r.topic)}.</div>` : '',
-                    rV ? `<div><b>Vận dụng:</b> Vận dụng tổng hợp kiến thức ${escapeHtml(r.topic)} vào bài toán tối ưu, mô hình thực tế và liên chuyên đề.</div>` : ''
+                    (rN || r.specN) ? `<div><b>Biết:</b> ${formatMathForWordHtml(r.specN || ('Nhận biết khái niệm, công thức, tính chất cơ bản của ' + r.topic + '.'))}</div>` : '',
+                    (rH || r.specH) ? `<div><b>Hiểu:</b> ${formatMathForWordHtml(r.specH || ('Thông hiểu phương pháp biến đổi, phân tích đồ thị / bảng biến thiên và giải bài toán chuẩn về ' + r.topic + '.'))}</div>` : '',
+                    (rV || r.specV) ? `<div><b>Vận dụng:</b> ${formatMathForWordHtml(r.specV || ('Vận dụng tổng hợp kiến thức ' + r.topic + ' vào bài toán tối ưu, mô hình thực tế và liên chuyên đề.'))}</div>` : ''
                   ].filter(Boolean).join('') || '<div>Không yêu cầu trong ma trận hiện tại.</div>';
                   const fmtCell = (p1, p2, p3) => {
                     const parts = [];
@@ -4616,14 +4686,213 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       URL.revokeObjectURL(url);
     }
 
+    function convertLatexExprToWordHtml(expr) {
+      if (!expr) return '';
+      let s = String(expr).trim();
+
+      // Helper to extract balanced {...} starting at idx
+      const readGroup = (str, idx) => {
+        while (idx < str.length && str[idx] === ' ') idx++;
+        if (idx >= str.length) return { content: '', end: idx };
+        if (str[idx] !== '{') {
+          if (str[idx] === '\\') {
+            const m = str.slice(idx).match(/^\\[a-zA-Z]+/);
+            if (m) return { content: m[0], end: idx + m[0].length };
+          }
+          return { content: str[idx], end: idx + 1 };
+        }
+        let depth = 0, i = idx;
+        for (; i < str.length; i++) {
+          if (str[i] === '{') depth++;
+          else if (str[i] === '}') { depth--; if (depth === 0) break; }
+        }
+        return { content: str.slice(idx + 1, i), end: i + 1 };
+      };
+
+      // 1. \begin{array}{...} ... \end{array} or \begin{tabular}{...} ... \end{tabular}
+      s = s.replace(/\\begin\{(?:array|tabular)\}\{[^}]*\}([\s\S]*?)\\end\{(?:array|tabular)\}/g, (_, body) => {
+        const rows = body.replace(/\\hline/g, '').split(/\\\\/).map(r => r.trim()).filter(Boolean);
+        const trs = rows.map(r => {
+          const cells = r.split('&').map(c => `<td style="border:1pt solid #333;padding:3pt 6pt;text-align:center;">${convertLatexExprToWordHtml(c.trim())}</td>`).join('');
+          return `<tr>${cells}</tr>`;
+        }).join('');
+        return `<table style="border-collapse:collapse;margin:6pt auto;width:auto;font-size:11.5pt;"><tbody>${trs}</tbody></table>`;
+      });
+
+      // 2. \begin{cases} ... \end{cases}
+      s = s.replace(/\\begin\{cases\}([\s\S]*?)\\end\{cases\}/g, (_, body) => {
+        const rows = body.split(/\\\\/).map(r => r.trim()).filter(Boolean);
+        const trs = rows.map(r => `<tr><td style="border:none;border-left:2pt solid #111;padding:2pt 6pt;text-align:left;">${convertLatexExprToWordHtml(r.replace(/&/g, ' '))}</td></tr>`).join('');
+        return `<table style="display:inline-table;vertical-align:middle;border-collapse:collapse;margin:2pt 4pt;width:auto;"><tbody>${trs}</tbody></table>`;
+      });
+
+      // 3. \frac, \dfrac, \tfrac (iterative balanced)
+      let guard = 0;
+      while (/\\(?:d|t)?frac\b/.test(s) && guard++ < 40) {
+        const m = s.match(/\\(?:d|t)?frac\b/);
+        if (!m) break;
+        const pos = m.index;
+        const g1 = readGroup(s, pos + m[0].length);
+        const g2 = readGroup(s, g1.end);
+        const num = convertLatexExprToWordHtml(g1.content);
+        const den = convertLatexExprToWordHtml(g2.content);
+        const fracHtml = `<span style="display:inline-table;vertical-align:middle;text-align:center;line-height:1.15;margin:0 2pt;font-size:92%;"><span style="display:table-row;"><span style="display:table-cell;border-bottom:1pt solid #111;padding:0 3pt;">${num}</span></span><span style="display:table-row;"><span style="display:table-cell;padding:0 3pt;">${den}</span></span></span>`;
+        s = s.slice(0, pos) + fracHtml + s.slice(g2.end);
+      }
+
+      // 4. \sqrt[n]{x} and \sqrt{x}
+      guard = 0;
+      while (/\\sqrt\b/.test(s) && guard++ < 40) {
+        const m = s.match(/\\sqrt\b/);
+        if (!m) break;
+        const pos = m.index;
+        let cur = pos + m[0].length;
+        let idxHtml = '';
+        if (s[cur] === '[') {
+          const closeB = s.indexOf(']', cur);
+          if (closeB !== -1) {
+            idxHtml = `<sup>${convertLatexExprToWordHtml(s.slice(cur + 1, closeB))}</sup>`;
+            cur = closeB + 1;
+          }
+        }
+        const g = readGroup(s, cur);
+        const inner = convertLatexExprToWordHtml(g.content);
+        const radHtml = `${idxHtml}√(<span style="text-decoration:overline;">${inner}</span>)`;
+        s = s.slice(0, pos) + radHtml + s.slice(g.end);
+      }
+
+      // 5. \overrightarrow, \vec, \overline, \widehat, \mathbb, \text, \mathrm, \textbf, \textit
+      const wrapCmds = [
+        [/\\overrightarrow\b/, c => `${convertLatexExprToWordHtml(c)}&#8407;`],
+        [/\\vec\b/, c => `${convertLatexExprToWordHtml(c)}&#8407;`],
+        [/\\overline\b/, c => `<span style="text-decoration:overline;">${convertLatexExprToWordHtml(c)}</span>`],
+        [/\\widehat\b/, c => `∠${convertLatexExprToWordHtml(c)}`],
+        [/\\mathbb\b/, c => ({ R: 'ℝ', N: 'ℕ', Z: 'ℤ', Q: 'ℚ', C: 'ℂ' }[c.trim()] || c)],
+        [/\\(?:text|mathrm|textbf|textit|operatorname|mathbf)\b/, c => escapeHtml(c)]
+      ];
+      for (const [re, fn] of wrapCmds) {
+        guard = 0;
+        while (re.test(s) && guard++ < 40) {
+          const m = s.match(re);
+          if (!m) break;
+          const g = readGroup(s, m.index + m[0].length);
+          s = s.slice(0, m.index) + fn(g.content) + s.slice(g.end);
+        }
+      }
+
+      // 6. Standard math symbols & operators
+      const symMap = [
+        [/\\Leftrightarrow\b/g, ' ⇔ '], [/\\Rightarrow\b/g, ' ⇒ '], [/\\leftrightarrow\b/g, ' ↔ '],
+        [/\\rightarrow\b|\\to\b/g, ' → '], [/\\leftarrow\b/g, ' ← '], [/\\nearrow\b/g, '↗'], [/\\searrow\b/g, '↘'],
+        [/\\leq\b|\\le\b/g, ' ≤ '], [/\\geq\b|\\ge\b/g, ' ≥ '], [/\\neq\b|\\ne\b/g, ' ≠ '], [/\\approx\b/g, ' ≈ '], [/\\equiv\b/g, ' ≡ '],
+        [/\\pm\b/g, ' ± '], [/\\mp\b/g, ' ∓ '], [/\\times\b/g, ' × '], [/\\cdot\b/g, ' · '], [/\\div\b/g, ' ÷ '],
+        [/\\infty\b/g, '∞'], [/\\notin\b/g, ' ∉ '], [/\\in\b/g, ' ∈ '], [/\\subseteq\b/g, ' ⊆ '], [/\\subset\b/g, ' ⊂ '],
+        [/\\cup\b/g, ' ∪ '], [/\\cap\b/g, ' ∩ '], [/\\emptyset\b|\\varnothing\b/g, '∅'], [/\\forall\b/g, '∀'], [/\\exists\b/g, '∃'],
+        [/\\perp\b/g, ' ⊥ '], [/\\parallel\b/g, ' ∥ '], [/\\angle\b/g, '∠'], [/\\triangle\b/g, '△'], [/\\circ\b/g, '°'],
+        [/\\Delta\b/g, 'Δ'], [/\\Sigma\b/g, 'Σ'], [/\\Omega\b/g, 'Ω'], [/\\pi\b/g, 'π'],
+        [/\\alpha\b/g, 'α'], [/\\beta\b/g, 'β'], [/\\gamma\b/g, 'γ'], [/\\delta\b/g, 'δ'],
+        [/\\theta\b/g, 'θ'], [/\\varphi\b|\\phi\b/g, 'φ'], [/\\omega\b/g, 'ω'], [/\\sigma\b/g, 'σ'], [/\\lambda\b/g, 'λ'],
+        [/\\int\b/g, '∫'], [/\\sum\b/g, '∑'], [/\\lim\b/g, 'lim'],
+        [/\\(sin|cos|tan|cot|log|ln|max|min|deg)\b/g, '$1'],
+        [/\\left\b|\\right\b|\\displaystyle\b|\\limits\b/g, ''],
+        [/\\qquad\b|\\quad\b/g, '  '], [/\\,|\\;|\\:|\\!/g, ' '],
+        [/\\%/g, '%'], [/\\\{/g, '{'], [/\\\}/g, '}'], [/\\\\/g, '<br>']
+      ];
+      for (const [re, rep] of symMap) s = s.replace(re, rep);
+
+      // 7. Superscripts & Subscripts (^{...}, ^x, _{...}, _x)
+      guard = 0;
+      while (/\^\{[^}]*\}/.test(s) && guard++ < 60) {
+        s = s.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>');
+      }
+      s = s.replace(/\^([A-Za-z0-9+\-°'])/g, '<sup>$1</sup>');
+      guard = 0;
+      while (/_\{[^}]*\}/.test(s) && guard++ < 60) {
+        s = s.replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>');
+      }
+      s = s.replace(/_([A-Za-z0-9+\-])/g, '<sub>$1</sub>');
+
+      // 8. Final cleanup: zero remaining raw LaTeX tokens ($, \, stray braces)
+      s = s.replace(/\\[a-zA-Z]+/g, '').replace(/\$/g, '').replace(/[{}]/g, '');
+      return s;
+    }
+
     function formatMathForWordHtml(raw) {
       if (!raw) return '';
       let txt = String(raw);
-      // Convert basic markdown tables if present via formatQuestionStemHtml
-      if (txt.includes('|')) {
-        try { return formatQuestionStemHtml(txt); } catch (_) {}
+      // Extract math blocks ($$...$$, \[...\], $...$, \(...\)) before HTML escaping prose
+      const tokens = [];
+      const pushTok = (html) => { const id = `__WMATH_${tokens.length}__`; tokens.push(html); return id; };
+
+      // Markdown pipe tables -> Word <table>
+      if (txt.includes('|') && /\|[^\n]+\|\s*\n\s*\|[\s:\-|]+\|/.test(txt)) {
+        const lines = txt.split('\n');
+        const out = [];
+        let i = 0;
+        while (i < lines.length) {
+          if (lines[i].includes('|') && i + 1 < lines.length && /^\s*\|?[\s:\-|]+\|?\s*$/.test(lines[i + 1])) {
+            const parseRow = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+            const hdr = parseRow(lines[i]);
+            i += 2;
+            const bodyRows = [];
+            while (i < lines.length && lines[i].includes('|')) { bodyRows.push(parseRow(lines[i])); i++; }
+            const tbl = `<table><thead><tr>${hdr.map(c => `<th>${formatMathForWordHtml(c)}</th>`).join('')}</tr></thead><tbody>${bodyRows.map(r => `<tr>${r.map(c => `<td>${formatMathForWordHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+            out.push(pushTok(tbl));
+          } else {
+            out.push(lines[i]);
+            i++;
+          }
+        }
+        txt = out.join('\n');
       }
-      return escapeHtml(txt).replace(/\n/g, '<br>');
+
+      txt = txt.replace(/\$\$([\s\S]*?)\$\$/g, (_, m) => pushTok(`<div style="text-align:center;margin:4pt 0;">${convertLatexExprToWordHtml(m)}</div>`));
+      txt = txt.replace(/\\\[([\s\S]*?)\\\]/g, (_, m) => pushTok(`<div style="text-align:center;margin:4pt 0;">${convertLatexExprToWordHtml(m)}</div>`));
+      txt = txt.replace(/\$([^$\n]+?)\$/g, (_, m) => pushTok(convertLatexExprToWordHtml(m)));
+      txt = txt.replace(/\\\(([\s\S]*?)\\\)/g, (_, m) => pushTok(convertLatexExprToWordHtml(m)));
+
+      // Catch any bare LaTeX commands outside $...$
+      if (/\\(?:frac|dfrac|sqrt|vec|overrightarrow|int|sum|begin|le|ge|neq|infty|in|subset|cup|cap|mathbb|text)\b/.test(txt)) {
+        txt = convertLatexExprToWordHtml(txt);
+      } else {
+        txt = escapeHtml(txt);
+      }
+      txt = txt.replace(/\n/g, '<br>');
+      tokens.forEach((h, idx) => { txt = txt.replace(`__WMATH_${idx}__`, h); });
+      // Absolute final safety: zero stray $ or \frac / \sqrt / \begin
+      txt = txt.replace(/\$/g, '').replace(/\\(?:d|t)?frac\b|\\sqrt\b|\\begin\{[^}]*\}|\\end\{[^}]*\}/g, '');
+      return txt;
+    }
+
+    async function rasterizeSvgToPngDataUrl(svgStrOrUrl) {
+      try {
+        if (!svgStrOrUrl) return '';
+        let src = String(svgStrOrUrl);
+        if (src.startsWith('data:image/png') || src.startsWith('data:image/jpeg')) return src;
+        if (src.trim().startsWith('<svg')) {
+          src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src);
+        }
+        if (!src.startsWith('data:image/svg+xml')) return src;
+        return await new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const w = Math.max(360, img.naturalWidth || 520);
+              const h = Math.max(200, img.naturalHeight || 300);
+              const cv = document.createElement('canvas');
+              cv.width = w * 2; cv.height = h * 2;
+              const ctx = cv.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, cv.width, cv.height);
+              ctx.scale(2, 2);
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(cv.toDataURL('image/png'));
+            } catch (_) { resolve(''); }
+          };
+          img.onerror = () => resolve('');
+          img.src = src;
+        });
+      } catch (_) { return ''; }
     }
 
     function buildWordDocumentHtml(title, subtitle, bodyHtml) {
@@ -4657,15 +4926,21 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 </html>`;
     }
 
-    function exportQuestionsToWordDoc(items, title, subtitle, filename, includeSolutions = true) {
-      if (!items || !items.length) { showToast('Chưa có câu hỏi nào để xuất file Word', 'warning'); return; }
+    async function exportQuestionsToWordDoc(items, title, subtitle, filename, includeSolutions = true, skipDownload = false) {
+      if (!items || !items.length) { showToast('Chưa có câu hỏi nào để xuất file Word', 'warning'); return ''; }
       const p1 = items.filter(q => (q.part || (q.type === 'tf' ? 2 : q.type === 'short' ? 3 : 1)) === 1);
       const p2 = items.filter(q => (q.part || (q.type === 'tf' ? 2 : q.type === 'short' ? 3 : 1)) === 2);
       const p3 = items.filter(q => (q.part || (q.type === 'tf' ? 2 : q.type === 'short' ? 3 : 1)) === 3);
 
-      const renderBlock = (q, num) => {
-        const idTag = q.exId ? ` <span class="id-tag">${escapeHtml(q.exId)}</span>` : '';
-        let body = `<div class="q-block"><div class="q-head">Câu ${num}.${idTag}</div><div>${formatMathForWordHtml(q.question || q.stem || '')}</div>`;
+      const renderBlock = async (q, num) => {
+        const idTag = (includeSolutions && q.exId) ? ` <span class="id-tag">${escapeHtml(q.exId)}</span>` : '';
+        let figHtml = '';
+        const rawFig = q.image || q.svg || '';
+        if (rawFig) {
+          const pngUrl = await rasterizeSvgToPngDataUrl(rawFig);
+          if (pngUrl) figHtml = `<div style="text-align:center;margin:6pt 0;"><img src="${pngUrl}" style="max-width:420px;height:auto;" alt="Hình vẽ câu ${num}" /></div>`;
+        }
+        let body = `<div class="q-block"><div class="q-head">Câu ${num}.${idTag}</div><div>${formatMathForWordHtml(q.question || q.stem || '')}</div>${figHtml}`;
         if (q.type === 'mcq' && q.options) {
           body += `<div class="opts">${['A','B','C','D'].map(k => `<div><b>${k}.</b> ${formatMathForWordHtml(q.options[k] || '')}</div>`).join('')}</div>`;
         } else if (q.type === 'tf' && Array.isArray(q.subItems)) {
@@ -4674,41 +4949,55 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         if (includeSolutions) {
           const ansStr = q.type === 'tf' && Array.isArray(q.subItems)
             ? q.subItems.map((st, si) => `${['a','b','c','d'][si]}: ${st.answer ? 'Đúng' : 'Sai'}`).join(' | ')
-            : String(q.answer || '');
+            : String(q.answer || '').replace(/\./g, ',');
           body += `<div class="sol"><b>Đáp án:</b> ${escapeHtml(ansStr)}${q.solution ? `<br><b>Lời giải:</b> ${formatMathForWordHtml(q.solution)}` : ''}</div>`;
         }
         body += `</div>`;
         return body;
       };
 
-      let html = '';
+      const headerTable = `
+        <table style="border:none;margin-bottom:10pt;">
+          <tr>
+            <td style="border:none;text-align:center;width:45%;vertical-align:top;"><b>TECHMATH EDU — TOÁN THPT</b><br><i>Đề chuẩn Chương trình GDPT 2018</i></td>
+            <td style="border:none;text-align:center;width:55%;vertical-align:top;"><b>${escapeHtml(title || 'ĐỀ KIỂM TRA MÔN TOÁN')}</b><br><i>${escapeHtml(subtitle || 'Thời gian làm bài: 90 phút')}</i></td>
+          </tr>
+        </table>
+        <div style="border:1pt solid #333;padding:5pt 8pt;margin-bottom:10pt;font-size:11.5pt;"><b>Họ và tên thí sinh:</b> .................................................................. &nbsp;&nbsp; <b>Số báo danh:</b> ........................</div>
+      `;
+
+      let html = headerTable;
       if (p1.length) {
         html += `<h2>PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu)</h2>`;
-        html += p1.map((q, i) => renderBlock(q, i + 1)).join('');
+        html += (await Promise.all(p1.map((q, i) => renderBlock(q, i + 1)))).join('');
       }
       if (p2.length) {
         html += `<h2>PHẦN II. Câu trắc nghiệm đúng sai (${p2.length} câu)</h2>`;
-        html += p2.map((q, i) => renderBlock(q, i + 1)).join('');
+        html += (await Promise.all(p2.map((q, i) => renderBlock(q, i + 1)))).join('');
       }
       if (p3.length) {
         html += `<h2>PHẦN III. Câu trắc nghiệm trả lời ngắn (${p3.length} câu)</h2>`;
-        html += p3.map((q, i) => renderBlock(q, i + 1)).join('');
+        html += (await Promise.all(p3.map((q, i) => renderBlock(q, i + 1)))).join('');
       }
 
-      // Quick Answer Key Table at end
-      html += `<h2>BẢNG ĐÁP ÁN TỔNG HỢP</h2><table><thead><tr><th>Phần</th><th>Câu</th><th>Map ID</th><th>Đáp án</th></tr></thead><tbody>`;
-      const addAnsRows = (arr, pLabel) => arr.map((q, i) => {
-        const ans = q.type === 'tf' && Array.isArray(q.subItems)
-          ? q.subItems.map((st, si) => `${['a','b','c','d'][si]}-${st.answer ? 'Đ' : 'S'}`).join(' ')
-          : String(q.answer || '—');
-        return `<tr><td>${pLabel}</td><td>${i + 1}</td><td>${escapeHtml(q.exId || '—')}</td><td><b>${escapeHtml(ans)}</b></td></tr>`;
-      }).join('');
-      html += addAnsRows(p1, 'Phần I') + addAnsRows(p2, 'Phần II') + addAnsRows(p3, 'Phần III');
-      html += `</tbody></table>`;
+      if (includeSolutions) {
+        html += `<h2>BẢNG ĐÁP ÁN TỔNG HỢP</h2><table><thead><tr><th>Phần</th><th>Câu</th><th>Map ID</th><th>Đáp án</th></tr></thead><tbody>`;
+        const addAnsRows = (arr, pLabel) => arr.map((q, i) => {
+          const ans = q.type === 'tf' && Array.isArray(q.subItems)
+            ? q.subItems.map((st, si) => `${['a','b','c','d'][si]}-${st.answer ? 'Đ' : 'S'}`).join(' ')
+            : String(q.answer || '—').replace(/\./g, ',');
+          return `<tr><td>${pLabel}</td><td>${i + 1}</td><td>${escapeHtml(q.exId || '—')}</td><td><b>${escapeHtml(ans)}</b></td></tr>`;
+        }).join('');
+        html += addAnsRows(p1, 'Phần I') + addAnsRows(p2, 'Phần II') + addAnsRows(p3, 'Phần III');
+        html += `</tbody></table>`;
+      }
 
       const docHtml = buildWordDocumentHtml(title, subtitle, html);
-      downloadTextBlob('\ufeff' + docHtml, filename || 'TechMathEdu-De-Thi.doc', 'application/msword;charset=utf-8');
-      showToast(`Đã xuất file Word (${items.length} câu): ${filename}`, 'success');
+      if (!skipDownload) {
+        downloadTextBlob('﻿' + docHtml, filename || 'TechMathEdu-De-Thi.doc', 'application/msword;charset=utf-8');
+        showToast(`Đã xuất file Word sạch 100% không mã LaTeX (${items.length} câu): ${filename}`, 'success');
+      }
+      return docHtml;
     }
 
     function exportExamObjToLatex(examObj, filename) {
@@ -4891,9 +5180,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         const hTot = (r.p1H||0) + (r.p2H||0) + (r.p3H||0);
         const vTot = (r.p1V||0) + (r.p2V||0) + (r.p3V||0);
         const yccd = [
-          nTot ? `<b>Nhận biết:</b> Nhận diện khái niệm, công thức, tính chất cơ bản của ${escapeHtml(r.topic)}.` : '',
-          hTot ? `<b>Thông hiểu:</b> Phân tích, biến đổi và giải thích kết quả thuộc ${escapeHtml(r.topic)}.` : '',
-          vTot ? `<b>Vận dụng:</b> Giải quyết bài toán tổng hợp, tối ưu và mô hình hóa thực tiễn của ${escapeHtml(r.topic)}.` : ''
+          (nTot || r.specN) ? `<b>Biết:</b> ${formatMathForWordHtml(r.specN || ('Nhận diện khái niệm, công thức, tính chất cơ bản của ' + r.topic + '.'))}` : '',
+          (hTot || r.specH) ? `<b>Hiểu:</b> ${formatMathForWordHtml(r.specH || ('Phân tích, biến đổi và giải thích kết quả thuộc ' + r.topic + '.'))}` : '',
+          (vTot || r.specV) ? `<b>Vận dụng:</b> ${formatMathForWordHtml(r.specV || ('Giải quyết bài toán tổng hợp, tối ưu và mô hình hóa thực tiễn của ' + r.topic + '.'))}` : ''
         ].filter(Boolean).join('<br>');
         return `<tr>
           <td>${idx+1}</td>
@@ -4914,9 +5203,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               <th colspan="9">Số câu hỏi / lệnh hỏi ở các mức độ đánh giá</th>
             </tr>
             <tr>
-              <th colspan="3">Phần I (${w.p1}đ)</th>
-              <th colspan="3">Phần II (${p2Unit.toFixed(2)}đ)</th>
-              <th colspan="3">Phần III (${w.p3}đ)</th>
+              <th colspan="3">Phần I (${fmtVnNum(w.p1, 2)}đ)</th>
+              <th colspan="3">Phần II (${fmtVnNum(p2Unit, 2)}đ)</th>
+              <th colspan="3">Phần III (${fmtVnNum(w.p3, 2)}đ)</th>
             </tr>
             <tr><th>Biết</th><th>Hiểu</th><th>VD</th><th>Biết</th><th>Hiểu</th><th>VD</th><th>Biết</th><th>Hiểu</th><th>VD</th></tr>
           </thead>
@@ -4957,7 +5246,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         '\\hline',
         '\\multirow{3}{*}{\\textbf{TT}} & \\multirow{3}{*}{\\textbf{Chủ đề / Chương}} & \\multirow{3}{*}{\\textbf{Nội dung / Đơn vị kiến thức}} & \\multicolumn{9}{c|}{\\textbf{Mức độ đánh giá (TNKQ)}} & \\multicolumn{3}{c|}{\\textbf{Tổng}} & \\multirow{3}{*}{\\textbf{Tỉ lệ \\%}} \\\\',
         '\\cline{4-15}',
-        ` & & & \\multicolumn{3}{c|}{\\textbf{Phần I (${w.p1}đ)}} & \\multicolumn{3}{c|}{\\textbf{Phần II (${p2Unit.toFixed(2)}đ)}} & \\multicolumn{3}{c|}{\\textbf{Phần III (${w.p3}đ)}} & \\multirow{2}{*}{\\textbf{B}} & \\multirow{2}{*}{\\textbf{H}} & \\multirow{2}{*}{\\textbf{VD}} & \\\\`,
+        ` & & & \\multicolumn{3}{c|}{\\textbf{Phần I (${fmtVnNum(w.p1, 2)}đ)}} & \\multicolumn{3}{c|}{\\textbf{Phần II (${fmtVnNum(p2Unit, 2)}đ)}} & \\multicolumn{3}{c|}{\\textbf{Phần III (${fmtVnNum(w.p3, 2)}đ)}} & \\multirow{2}{*}{\\textbf{B}} & \\multirow{2}{*}{\\textbf{H}} & \\multirow{2}{*}{\\textbf{VD}} & \\\\`,
         '\\cline{4-12}',
         ' & & & B & H & VD & B & H & VD & B & H & VD & & & & \\\\',
         '\\hline'
@@ -6439,6 +6728,85 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               </div>
             ` : ''}
 
+            <!-- Interactive Curriculum Tree & Custom Knowledge Builder (Grade -> Chapter -> Topic -> YCCD) -->
+            ${(() => {
+              const mb = state.matrixBuilder || (state.matrixBuilder = {
+                grade: '12', chapter: '', topic: '', customChapter: '', customTopic: '',
+                p1N: 1, p1H: 1, p1V: 0, p2N: 0, p2H: 0, p2V: 0, p3N: 0, p3H: 0, p3V: 0,
+                specN: '', specH: '', specV: '', checkedYccd: {}
+              });
+              const chList = getCurriculumChaptersByGrade(mb.grade);
+              if (!mb.chapter && chList.length) mb.chapter = chList[0].chapterTitle;
+              const curChObj = chList.find(c => c.chapterTitle === mb.chapter) || chList[0];
+              const lessonList = curChObj ? curChObj.lessons : [];
+              if (!mb.topic && lessonList.length) mb.topic = lessonList[0].title;
+              const activeTopicLabel = mb.topic === '__custom__' ? (mb.customTopic || 'Đơn vị kiến thức mới') : (mb.topic || 'Đơn vị kiến thức');
+              const yccdCat = getYccdCatalogForTopic(activeTopicLabel);
+              return `
+                <div id="matrixCurriculumBuilder" class="p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200 dark:border-sky-800 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div class="font-extrabold text-sm text-sky-950 dark:text-sky-200">Bộ dựng Ma trận theo Khối, Chương &amp; Yêu cầu cần đạt (GDPT 2018)</div>
+                      <div class="text-[11px] text-slate-600 dark:text-slate-400">Chọn Khối → Chương → Tích chọn YCCĐ (hoặc thêm Chương/Kiến thức tùy ý) để tự động dựng Phụ lục I &amp; Bản Đặc tả Phụ lục II</div>
+                    </div>
+                    <button id="btnLoadWholeGradeToMatrix" type="button" class="px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-extrabold shadow-sm">Nạp nhanh cả Khối vào Ma trận</button>
+                  </div>
+                  <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                    <div>
+                      <label class="block text-[10px] font-extrabold text-slate-500 mb-1">1. Chọn Khối lớp</label>
+                      <select id="selMbGrade" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                        <option value="12" ${mb.grade === '12' ? 'selected' : ''}>Lớp 12 (GDPT 2018)</option>
+                        <option value="11" ${mb.grade === '11' ? 'selected' : ''}>Lớp 11 (GDPT 2018)</option>
+                        <option value="10" ${mb.grade === '10' ? 'selected' : ''}>Lớp 10 (GDPT 2018)</option>
+                        <option value="all" ${mb.grade === 'all' ? 'selected' : ''}>Tổng ôn TN THPT (Gộp 10 + 11 + 12)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-[10px] font-extrabold text-slate-500 mb-1">2. Chọn Chương / Chủ đề</label>
+                      <select id="selMbChapter" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                        ${chList.map(c => `<option value="${escapeHtml(c.chapterTitle)}" ${mb.chapter === c.chapterTitle ? 'selected' : ''}>[Lớp ${c.grade}] ${escapeHtml(c.chapterTitle)}</option>`).join('')}
+                        <option value="__custom__" ${mb.chapter === '__custom__' ? 'selected' : ''}>+ Nhập Chương / Chủ đề mới tùy ý...</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-[10px] font-extrabold text-slate-500 mb-1">3. Chọn Bài / Đơn vị kiến thức</label>
+                      <select id="selMbTopic" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold">
+                        ${lessonList.map(ls => `<option value="${escapeHtml(ls.title)}" ${mb.topic === ls.title ? 'selected' : ''}>${escapeHtml(ls.title)}</option>`).join('')}
+                        <option value="__custom__" ${mb.topic === '__custom__' ? 'selected' : ''}>+ Nhập Đơn vị kiến thức mới tùy ý...</option>
+                      </select>
+                    </div>
+                  </div>
+                  ${(mb.chapter === '__custom__' || mb.topic === '__custom__') ? `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+                      <input id="inpMbCustomChapter" type="text" value="${escapeHtml(mb.customChapter || '')}" placeholder="Nhập tên Chương / Chủ đề tùy ý (VD: Chương bổ trợ Tối ưu hóa)..." class="px-3 py-2 rounded-xl border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-800 font-semibold" />
+                      <input id="inpMbCustomTopic" type="text" value="${escapeHtml(mb.customTopic || '')}" placeholder="Nhập tên Đơn vị kiến thức tùy ý (VD: Bài toán thực tế cực trị hàm số)..." class="px-3 py-2 rounded-xl border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-800 font-semibold" />
+                    </div>
+                  ` : ''}
+                  <div class="grid grid-cols-1 lg:grid-cols-3 gap-2.5 text-[11px]">
+                    ${[['N', 'Yêu cầu cần đạt — Mức BIẾT', 'emerald'], ['H', 'Yêu cầu cần đạt — Mức HIỂU', 'amber'], ['V', 'Yêu cầu cần đạt — Mức VẬN DỤNG', 'rose']].map(([lv, lbl, col]) => `
+                      <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-${col}-200 dark:border-${col}-800 space-y-1.5">
+                        <div class="font-extrabold text-${col}-700 dark:text-${col}-300">${lbl}</div>
+                        ${yccdCat[lv].map((yTxt, yi) => {
+                          const ckKey = `${lv}_${yi}`;
+                          const isCk = mb.checkedYccd && mb.checkedYccd[ckKey] !== undefined ? !!mb.checkedYccd[ckKey] : (yi === 0);
+                          return `<label class="flex items-start gap-1.5 cursor-pointer leading-snug"><input type="checkbox" data-yccd-lv="${lv}" data-yccd-idx="${yi}" ${isCk ? 'checked' : ''} class="js-mb-yccd-chk mt-0.5 rounded accent-${col}-600" /><span>${escapeHtml(yTxt)}</span></label>`;
+                        }).join('')}
+                        <input id="inpMbSpec${lv}" type="text" value="${escapeHtml(mb['spec' + lv] || '')}" placeholder="Hoặc gõ bổ sung YCCĐ mức ${lv === 'N' ? 'Biết' : lv === 'H' ? 'Hiểu' : 'Vận dụng'}..." class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px]" />
+                      </div>
+                    `).join('')}
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                      <span class="text-slate-600 dark:text-slate-300">Số câu thêm:</span>
+                      ${[['p1N','P1-B'],['p1H','P1-H'],['p1V','P1-VD'],['p2N','P2-B'],['p2H','P2-H'],['p2V','P2-VD'],['p3N','P3-B'],['p3H','P3-H'],['p3V','P3-VD']].map(([k, l]) => `
+                        <label class="inline-flex items-center gap-1 bg-white dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700"><span>${l}</span><input type="number" min="0" max="20" data-mb-cnt="${k}" value="${Number(mb[k] || 0)}" class="js-mb-cnt w-10 text-center font-extrabold bg-transparent" /></label>
+                      `).join('')}
+                    </div>
+                    <button id="btnAddBuiltRowToMatrix" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">+ Đưa vào Ma trận (Tự cập nhật Phụ lục I &amp; II)</button>
+                  </div>
+                </div>
+              `;
+            })()}
             <!-- 3-Way Matrix Sub-View Switcher (Input Grid vs Official Công văn 7991 Phụ lục I vs Phụ lục II) -->
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -6570,7 +6938,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                     <option value="1" ${Number(state.matrixExamCount || 1) === 1 ? 'selected' : ''}>1 mã đề</option>
                     <option value="2" ${Number(state.matrixExamCount || 1) === 2 ? 'selected' : ''}>2 mã đề (đảo)</option>
                     <option value="3" ${Number(state.matrixExamCount || 1) === 3 ? 'selected' : ''}>3 mã đề (đảo)</option>
-                    <option value="4" ${Number(state.matrixExamCount || 1) === 4 ? 'selected' : ''}>4 mã đề (đảo)</option>
+                    <option value="4" ${Number(state.matrixExamCount || 1) === 4 ? 'selected' : ''}>4 mã đề (đảo)</option><option value="6" ${Number(state.matrixExamCount || 1) === 6 ? 'selected' : ''}>6 mã đề (đảo)</option><option value="8" ${Number(state.matrixExamCount || 1) === 8 ? 'selected' : ''}>8 mã đề (đảo)</option><option value="10" ${Number(state.matrixExamCount || 1) === 10 ? 'selected' : ''}>10 mã đề (đảo)</option>
                   </select>
                 </div>
               </div>
@@ -8956,6 +9324,85 @@ function renderAdminView() {
           });
         });
 
+        const mb = state.matrixBuilder || (state.matrixBuilder = { grade: '12', chapter: '', topic: '', customChapter: '', customTopic: '', p1N: 1, p1H: 1, p1V: 0, p2N: 0, p2H: 0, p2V: 0, p3N: 0, p3H: 0, p3V: 0, specN: '', specH: '', specV: '', checkedYccd: {} });
+        const selMbG = document.getElementById('selMbGrade');
+        if (selMbG) selMbG.addEventListener('change', (e) => {
+          mb.grade = e.target.value; mb.chapter = ''; mb.topic = ''; mb.checkedYccd = {};
+          renderApp();
+        });
+        const selMbC = document.getElementById('selMbChapter');
+        if (selMbC) selMbC.addEventListener('change', (e) => {
+          mb.chapter = e.target.value; mb.topic = (e.target.value === '__custom__') ? '__custom__' : ''; mb.checkedYccd = {};
+          renderApp();
+        });
+        const selMbT = document.getElementById('selMbTopic');
+        if (selMbT) selMbT.addEventListener('change', (e) => {
+          mb.topic = e.target.value; mb.checkedYccd = {};
+          renderApp();
+        });
+        const inpMbCC = document.getElementById('inpMbCustomChapter');
+        if (inpMbCC) inpMbCC.addEventListener('input', (e) => { mb.customChapter = e.target.value; });
+        const inpMbCT = document.getElementById('inpMbCustomTopic');
+        if (inpMbCT) inpMbCT.addEventListener('input', (e) => { mb.customTopic = e.target.value; });
+        document.querySelectorAll('.js-mb-yccd-chk').forEach(chk => {
+          chk.addEventListener('change', () => {
+            if (!mb.checkedYccd) mb.checkedYccd = {};
+            mb.checkedYccd[`${chk.dataset.yccdLv}_${chk.dataset.yccdIdx}`] = chk.checked;
+          });
+        });
+        ['N','H','V'].forEach(lv => {
+          const el = document.getElementById('inpMbSpec' + lv);
+          if (el) el.addEventListener('input', (e) => { mb['spec' + lv] = e.target.value; });
+        });
+        document.querySelectorAll('.js-mb-cnt').forEach(inp => {
+          inp.addEventListener('input', () => { mb[inp.dataset.mbCnt] = Math.max(0, Number(inp.value) || 0); });
+        });
+        const btnAddBuilt = document.getElementById('btnAddBuiltRowToMatrix');
+        if (btnAddBuilt) btnAddBuilt.addEventListener('click', () => {
+          const chName = (mb.chapter === '__custom__' ? (mb.customChapter || '').trim() : mb.chapter) || 'Chương tự chọn';
+          const tpName = (mb.topic === '__custom__' ? (mb.customTopic || '').trim() : mb.topic) || 'Đơn vị kiến thức mới';
+          const cat = getYccdCatalogForTopic(tpName);
+          const collectSpec = (lv) => {
+            const picked = cat[lv].filter((_, yi) => (mb.checkedYccd && mb.checkedYccd[`${lv}_${yi}`] !== undefined) ? !!mb.checkedYccd[`${lv}_${yi}`] : (yi === 0));
+            const custom = String(mb['spec' + lv] || '').trim();
+            if (custom) picked.push(custom);
+            return picked.join(' ');
+          };
+          state.matrixRows.push({
+            chapter: chName,
+            topic: tpName,
+            specN: collectSpec('N'),
+            specH: collectSpec('H'),
+            specV: collectSpec('V'),
+            p1N: Number(mb.p1N || 0), p1H: Number(mb.p1H || 0), p1V: Number(mb.p1V || 0),
+            p2N: Number(mb.p2N || 0), p2H: Number(mb.p2H || 0), p2V: Number(mb.p2V || 0),
+            p3N: Number(mb.p3N || 0), p3H: Number(mb.p3H || 0), p3V: Number(mb.p3V || 0)
+          });
+          showToast(`Đã thêm "${tpName}" vào Ma trận & Bản Đặc tả 7991`, 'success');
+          renderApp();
+        });
+        const btnLoadGrade = document.getElementById('btnLoadWholeGradeToMatrix');
+        if (btnLoadGrade) btnLoadGrade.addEventListener('click', () => {
+          const chs = getCurriculumChaptersByGrade(mb.grade);
+          if (!chs.length) { showToast('Không tìm thấy chương trong khối đã chọn', 'warning'); return; }
+          const newRows = [];
+          chs.slice(0, 6).forEach((c, ci) => {
+            const firstLesson = (c.lessons && c.lessons[0]) ? c.lessons[0].title : c.chapterTitle;
+            const cat = getYccdCatalogForTopic(firstLesson);
+            newRows.push({
+              chapter: c.chapterTitle,
+              topic: firstLesson,
+              specN: cat.N[0], specH: cat.H[0], specV: cat.V[0],
+              p1N: ci < 4 ? 2 : 1, p1H: ci < 2 ? 1 : 0, p1V: 0,
+              p2N: ci < 2 ? 1 : 0, p2H: ci >= 2 && ci < 4 ? 1 : 0, p2V: 0,
+              p3N: 0, p3H: ci < 3 ? 1 : 0, p3V: ci >= 3 && ci < 6 ? 1 : 0
+            });
+          });
+          state.matrixRows = newRows;
+          showToast(`Đã nạp nhanh ${newRows.length} chuyên đề theo Khối vào Ma trận 7991`, 'success');
+          renderApp();
+        });
+
         const btnAddRow = document.getElementById('btnAddMatrixRow');
         if (btnAddRow) btnAddRow.addEventListener('click', () => {
           const bank = ensureQuestionBankSynced();
@@ -8970,7 +9417,7 @@ function renderAdminView() {
         const inpMD = document.getElementById('inpMatrixExamDuration');
         if (inpMD) inpMD.addEventListener('change', e => { state.matrixExamDuration = Math.max(15, Math.min(180, Number(e.target.value) || 90)); });
         const selMC = document.getElementById('selMatrixExamCount');
-        if (selMC) selMC.addEventListener('change', e => { state.matrixExamCount = Math.max(1, Math.min(4, Number(e.target.value) || 1)); });
+        if (selMC) selMC.addEventListener('change', e => { state.matrixExamCount = Math.max(1, Math.min(10, Number(e.target.value) || 1)); });
         const chkAF = document.getElementById('chkMatrixAutoFill');
         if (chkAF) chkAF.addEventListener('change', e => { state.matrixAutoFill = e.target.checked; });
 
@@ -8979,7 +9426,7 @@ function renderAdminView() {
           tmeProgressStart('Đang sinh bộ mã đề theo Ma trận 7991', 'Đang đối chiếu tồn kho Ngân hàng & trộn mã đề...', 'Kiểm tra chuẩn 10,00 điểm');
           const bank = ensureQuestionBankSynced();
           const allowAutoFill = state.matrixAutoFill !== false;
-          const numCodes = Math.max(1, Math.min(4, Number(state.matrixExamCount || 1)));
+          const numCodes = Math.max(1, Math.min(10, Number(state.matrixExamCount || 1)));
           const baseTitle = String(state.matrixExamTitle || 'Đề kiểm tra chuẩn Công văn 7991').trim();
           const durMin = Math.max(15, Math.min(180, Number(state.matrixExamDuration || 90)));
 
@@ -9857,7 +10304,7 @@ Chỉ trả về JSON thuần.`;
       });
 
       async function vectorizeSingleQuestionToTikzSvg(qObj, idx, loaded, apiKey, refineNote = '') {
-      tmeProgressStart('AI Đang phân tích & vẽ hình TikZ chuẩn', 'Bước 1/3: Đọc ảnh gốc 300 DPI & nhận diện cấu trúc hình...', 'Không thêm bớt nhãn gốc');
+      tmeProgressStart('Gemini Phân tích sâu đang vẽ hình TikZ/SVG 1-1', 'Chế độ Phân tích sâu bản cao nhất (Gemini 4 Carbon / Neon — Deep Thinking) — Đọc ảnh gốc 300 DPI & dựng tọa độ chính xác...', 'Không thêm bớt nhãn gốc');
         const lbl = formatQuestionPdfLabel(qObj, idx);
         const cleanTxt = stripHtmlAndTex(qObj.question || qObj.stem || '').slice(0, 280);
         let srcBase64 = '', srcMime = 'image/jpeg';
@@ -9888,7 +10335,7 @@ BƯỚC 2 — SINH ĐỒNG BỘ 2 MÃ KHỚP NHAU 1-1:
 3. "tikz": Mã LaTeX TikZ CHỈ DÙNG GÓI LỆNH CHUẨN CÓ SẴN (tikz, tkz-tab, tkz-euclide, pgfplots — tuyệt đối không tự định nghĩa macro ngoài gói chuẩn), bắt đầu bằng \\begin{tikzpicture} và kết thúc bằng \\end{tikzpicture}, biên dịch được ngay trên Overleaf/TeX Live.${refineClause}
 
 Trả về JSON duy nhất: {"analysis":"...","svg":"<svg ...>...</svg>","tikz":"\\begin{tikzpicture}...\\end{tikzpicture}"}`;
-        const res = await callGeminiImagePhase(apiKey, srcBase64, srcMime, p);
+        const res = await callGeminiImagePhase(apiKey, srcBase64, srcMime, p, { deepAnalysis: true });
         const rawSvg = String(res?.svg || '').trim();
         const rawTikz = String(res?.tikz || '').trim();
         if (!rawSvg.includes('<svg') || !rawSvg.includes('</svg>')) throw new Error('Chưa nhận được mã SVG hợp lệ');
@@ -9898,6 +10345,7 @@ Trả về JSON duy nhất: {"analysis":"...","svg":"<svg ...>...</svg>","tikz":
         let tikzCheck = { ok: false, warnings: ['Không có mã TikZ'], tag: 'tikz' };
         if (refQ && rawTikz) {
           refQ.tikzCode = rawTikz;
+          refQ.aiModelUsed = (res && res._usedModel) ? `${res._usedModel} (Phân tích sâu)` : 'gemini-4-carbon (Phân tích sâu)';
           tikzCheck = validateTikzCode(rawTikz);
           refQ.tikzValidation = tikzCheck;
         }
@@ -9912,7 +10360,7 @@ Trả về JSON duy nhất: {"analysis":"...","svg":"<svg ...>...</svg>","tikz":
         const apiKey = (document.getElementById('inpGeminiKey').value || state.settings.geminiApiKey || '').trim();
         if (!apiKey) { showToast('Cần nhập Gemini API Key', 'warning'); return; }
         const lbl = formatQuestionPdfLabel(curQ, qIdx);
-        showToast(`AI đang chuyển ${lbl} sang Thuần TikZ & SVG Vector...`, 'info');
+        showToast(`Gemini bản cao nhất (4 Carbon / Neon — Phân tích sâu) đang dựng hình TikZ & SVG cho ${lbl}...`, 'info');
         try {
           const out = await vectorizeSingleQuestionToTikzSvg(curQ, qIdx, loaded, apiKey);
           safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);

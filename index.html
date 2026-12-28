@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script>
-    tailwind.config = {
+    if (typeof tailwind !== "undefined") tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
@@ -3119,29 +3119,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
     let __tmeWebcamStream = null;
     let __tmeWatermarkInterval = null;
 
-    function playSecurityChime(isAlert = false) {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const freqs = isAlert ? [880, 660, 880] : [523.25, 659.25, 783.99];
-        freqs.forEach((f, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = isAlert ? 'sawtooth' : 'sine';
-          osc.frequency.value = f;
-          gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.14);
-          gain.gain.exponentialRampToValueAtTime(isAlert ? 0.14 : 0.08, ctx.currentTime + idx * 0.14 + 0.03);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.13);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(ctx.currentTime + idx * 0.14);
-          osc.stop(ctx.currentTime + idx * 0.14 + 0.14);
-        });
-      } catch (e) {}
-    }
-
-    function speakProctorWarning() {}
+    function playSecurityChime() {}
+    function savePortalData() { safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData); }
 
     function beginActualExamNow() {
       if (!state.examState) return;
@@ -3192,7 +3171,6 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           if (curtain) curtain.classList.add('hidden');
         };
       }
-      speakProctorWarning(`Cảnh báo! Phát hiện hành vi ${typeLabel}. Hệ thống đã ghi nhận vi phạm quy chế phòng thi!`);
 
       const mode = getEffectiveAntiCheatMode();
       if (mode === 'STRICT' && /chụp màn hình|PrintScreen|DevTools/i.test(typeLabel)) {
@@ -4132,6 +4110,27 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       };
     }
 
+    function isQuestionAnswered(q, ans) {
+      if (!q || ans === undefined || ans === null) return false;
+      if (q.type === 'mcq') return String(ans).trim().length > 0;
+      if (q.type === 'tf') {
+        if (typeof ans !== 'object') return false;
+        return ['a', 'b', 'c', 'd'].some(k => ans[k] === true || ans[k] === false);
+      }
+      return String(ans).trim().length > 0;
+    }
+
+    function isQuestionCorrect(q, ans) {
+      if (!q || ans === undefined || ans === null) return false;
+      if (q.type === 'mcq') return String(ans).trim().toUpperCase() === String(q.answer || '').trim().toUpperCase();
+      if (q.type === 'tf') {
+        const m = (ans && typeof ans === 'object') ? ans : {};
+        const subs = q.subItems || [];
+        return subs.length > 0 && subs.every(s => m[s.key] === s.answer);
+      }
+      return normalizeShortAnswer(ans) !== '' && normalizeShortAnswer(ans) === normalizeShortAnswer(q.answer);
+    }
+
     function computeMoetBreakdown(questions, answers) {
       let p1 = 0, p2 = 0, p3 = 0, possible = 0;
       questions.forEach((q, i) => {
@@ -4747,6 +4746,27 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       lines.push('\\end{document}');
       downloadTextBlob(lines.join('\n'), filename || `de-thi-${examObj.examCode || '2027'}.tex`, 'text/plain;charset=utf-8');
       showToast(`Đã xuất đề LaTeX gói ex_test: ${filename || 'de-thi.tex'}`, 'success');
+    }
+
+    function exportMultiExamsToWordDoc(exams, includeSolutions = true) {
+      const list = Array.isArray(exams) ? exams : [];
+      if (!list.length) { showToast('Chưa có danh sách đề vừa sinh để xuất Word', 'warning'); return; }
+      list.forEach((ex, idx) => {
+        const qs = flattenMockExamQuestions(ex);
+        const fn = `De_${ex.examCode || (idx + 1)}_${includeSolutions ? 'LoiGiai' : 'HocSinh'}.doc`;
+        setTimeout(() => exportQuestionsToWordDoc(qs, ex.title || ('Đề mã ' + (ex.examCode || (idx + 1))), `Mã đề ${ex.examCode || (idx + 1)}`, fn, includeSolutions), idx * 250);
+      });
+      showToast(`Đang xuất ${list.length} tệp Word (${includeSolutions ? 'Đề + Lời giải' : 'Đề học sinh'})`, 'success');
+    }
+
+    function exportMultiExamsToLatex(exams, mode = 'dethi') {
+      const list = Array.isArray(exams) ? exams : [];
+      if (!list.length) { showToast('Chưa có danh sách đề vừa sinh để xuất LaTeX', 'warning'); return; }
+      list.forEach((ex, idx) => {
+        const fn = `De_${ex.examCode || (idx + 1)}_${mode === 'loigiai' ? 'LoiGiai' : 'DeThi'}.tex`;
+        setTimeout(() => exportExamObjToLatex(ex, fn), idx * 250);
+      });
+      showToast(`Đang xuất ${list.length} tệp LaTeX (.tex)`, 'success');
     }
 
     function exportMatrix7991ToWord(rows, weights, summary, p2Mode) {
@@ -8664,7 +8684,7 @@ function renderAdminView() {
             const prev = document.getElementById('bankEditorPreview');
             if (prev) {
               prev.innerHTML = formatQuestionStemHtml(e.target.value || 'Nhập đề bài để xem trước công thức...');
-              renderMathIn(prev);
+              typesetMath(prev);
             }
           });
           document.querySelectorAll('.js-ed-opt').forEach(inp => inp.addEventListener('input', e => { state.bankEditorDraft.options[inp.dataset.opt] = e.target.value; }));

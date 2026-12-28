@@ -531,40 +531,56 @@
       try {
         return JSON.parse(cleaned);
       } catch (e1) {
-        const repaired = cleaned.replace(/,\s*([}\]])/g, '$1').replace(/\\(?![\\"\/bfnrtu])/g, '\\\\');
-        return JSON.parse(repaired);
+        let repaired = cleaned
+          .replace(/,\s*([}\]])/g, '$1')
+          .replace(/\\u(?![0-9a-fA-F]{4})/g, '\\\\u')
+          .replace(/\\(?![\\"\/bfnrtu])/g, '\\\\');
+        try {
+          return JSON.parse(repaired);
+        } catch (e2) {
+          repaired = repaired.replace(/[\u0000-\u0019]/g, ' ');
+          return JSON.parse(repaired);
+        }
       }
     }
 
     async function callGeminiPdfPhase(apiKey, base64Pdf, promptText) {
-      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      const modelConfigs = [
+        { name: 'gemini-2.5-flash', maxOut: 65536 },
+        { name: 'gemini-2.5-flash-lite', maxOut: 32768 },
+        { name: 'gemini-2.0-flash', maxOut: 8192 }
+      ];
       let lastErr = null;
-      for (const modelName of models) {
+      for (const cfg of modelConfigs) {
         try {
-          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cfg.name}:generateContent?key=${encodeURIComponent(apiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: 'application/pdf', data: base64Pdf } }] }],
-              generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 65536 }
+              generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: cfg.maxOut }
             })
           });
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok) {
             const msg = data?.error?.message || `HTTP ${resp.status}`;
-            if ([404, 429, 500, 502, 503, 504].includes(resp.status)) {
-              lastErr = new Error(`${modelName}: ${msg}`);
+            if (/API_KEY_INVALID|API key not valid/i.test(msg)) {
+              throw new Error('Gemini API Key không hợp lệ — vui lòng kiểm tra lại mã AIzaSy');
+            }
+            if ([400, 404, 429, 500, 502, 503, 504].includes(resp.status)) {
+              lastErr = new Error(`${cfg.name}: ${msg}`);
               continue;
             }
             throw new Error(msg);
           }
-          const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          const parts = data?.candidates?.[0]?.content?.parts || [];
+          const rawJson = parts.map(p => p.text || '').join('').trim();
           if (!rawJson) throw new Error(data?.error?.message || 'Không nhận được dữ liệu từ Gemini');
           return safeParseGeminiJson(rawJson);
         } catch (err) {
           lastErr = err;
-          if (/API_KEY_INVALID|API key not valid/i.test(err.message)) {
-            throw new Error('Gemini API Key không hợp lệ — vui lòng kiểm tra lại mã AIzaSy');
+          if (/API_KEY_INVALID|API key not valid|không hợp lệ/i.test(err.message)) {
+            throw err;
           }
         }
       }
@@ -3842,28 +3858,77 @@
           return;
         }
         try {
+          state.settings.geminiApiKey = apiKey;
+          safeSet(STORAGE_KEYS.SETTINGS, state.settings);
+
           statusEl.textContent = `Bước 1/3: Đang nạp và lưu "${file.name}" vào IndexedDB...`;
           const arrayBuf = await file.arrayBuffer();
-          const pdfDoc = await loadPdfDocumentSafe(arrayBuf);
+          const savedBuf = arrayBuf.slice(0);
+          const pdfDoc = await loadPdfDocumentSafe(savedBuf);
           const base64 = await new Promise((resolve, reject) => {
             const r = new FileReader();
             r.onload = () => resolve(r.result.split(',')[1]);
             r.onerror = reject;
             r.readAsDataURL(file);
           });
-          window.__tmeLoadedPdf = { pdfDoc, targetKey: target.key, fileName: file.name, base64, arrayBuffer: arrayBuf };
-          await saveToIdbStore('pdfs', 'LAST_UPLOADED_PDF', { targetKey: target.key, fileName: file.name, base64, arrayBuffer: arrayBuf });
-          await saveToIdbStore('pdfs', 'PDF_' + target.key, { targetKey: target.key, fileName: file.name, base64, arrayBuffer: arrayBuf });
+          window.__tmeLoadedPdf = { pdfDoc, targetKey: target.key, fileName: file.name, base64, arrayBuffer: savedBuf };
+          await saveToIdbStore('pdfs', 'LAST_UPLOADED_PDF', { targetKey: target.key, fileName: file.name, base64, arrayBuffer: savedBuf.slice(0) });
+          await saveToIdbStore('pdfs', 'PDF_' + target.key, { targetKey: target.key, fileName: file.name, base64, arrayBuffer: savedBuf.slice(0) });
 
           statusEl.textContent = 'Bước 2/3: Gemini Vision đang trích xuất câu hỏi LaTeX và tọa độ hình vẽ...';
-          const extractPrompt = `Trích xuất các câu hỏi Toán THPT chuẩn 2025+ từ file PDF này (gồm mcq, tf, short). Mọi công thức bọc $...$, không dấu chấm phẩy thừa cuối đáp án. Nếu câu có hình vẽ/đồ thị/bảng biến thiên ghi rõ "figure":{"hasFigure":true,"page":1,"ymin":100,"xmin":100,"ymax":400,"xmax":900} theo thang 0-1000. Trả về JSON: {"questions":[{"id":1,"type":"mcq","question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A","solution":"...","figure":{"hasFigure":false}}]}`;
-          const parsed = await callGeminiPdfPhase(apiKey, base64, extractPrompt);
-          const items = Array.isArray(parsed.questions) ? parsed.questions : [];
+          const extractPrompt = `Trích xuất toàn bộ câu hỏi Toán THPT chuẩn 2025+ từ file PDF này thành JSON hợp lệ (escape đầy đủ dấu \\ trong LaTeX, bọc công thức bằng $...$, bỏ dấu chấm phẩy thừa cuối phương án).
+Cấu trúc JSON bắt buộc:
+{"questions":[
+  {"id":1,"type":"mcq","question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A","solution":"...","figure":{"hasFigure":false}},
+  {"id":13,"type":"tf","stem":"...","subItems":[{"key":"a","text":"...","answer":true},{"key":"b","text":"...","answer":false},{"key":"c","text":"...","answer":true},{"key":"d","text":"...","answer":false}],"solution":"...","figure":{"hasFigure":false}},
+  {"id":17,"type":"short","question":"...","answer":"12","solution":"...","figure":{"hasFigure":false}}
+]}
+Nếu câu có hình vẽ/đồ thị/bảng biến thiên thì ghi "figure":{"hasFigure":true,"page":1,"ymin":100,"xmin":100,"ymax":400,"xmax":900} (thang 0-1000). Chỉ trả về JSON thuần.`;
+
+          let items = [];
+          try {
+            const parsed = await callGeminiPdfPhase(apiKey, base64, extractPrompt);
+            items = Array.isArray(parsed.questions) ? parsed.questions : [];
+          } catch (singleErr) {
+            statusEl.textContent = 'Bước 2/3 (Dự phòng): Đang tách lần lượt Phần I, Phần II và Phần III...';
+            const p1Res = await callGeminiPdfPhase(apiKey, base64, 'Chỉ trích xuất PHẦN I (Trắc nghiệm 4 đáp án A B C D) từ PDF thành JSON {"questions":[{"id":1,"type":"mcq","question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A","solution":"...","figure":{"hasFigure":false}}]}. Bọc công thức $...$, escape \\.').catch(() => ({ questions: [] }));
+            const p2Res = await callGeminiPdfPhase(apiKey, base64, 'Chỉ trích xuất PHẦN II (Đúng/Sai gồm 4 ý a b c d) từ PDF thành JSON {"questions":[{"id":1,"type":"tf","stem":"...","subItems":[{"key":"a","text":"...","answer":true},{"key":"b","text":"...","answer":false},{"key":"c","text":"...","answer":true},{"key":"d","text":"...","answer":false}],"solution":"...","figure":{"hasFigure":false}}]}. Bọc công thức $...$, escape \\.').catch(() => ({ questions: [] }));
+            const p3Res = await callGeminiPdfPhase(apiKey, base64, 'Chỉ trích xuất PHẦN III (Trả lời ngắn) từ PDF thành JSON {"questions":[{"id":1,"type":"short","question":"...","answer":"...","solution":"...","figure":{"hasFigure":false}}]}. Bọc công thức $...$, escape \\.').catch(() => ({ questions: [] }));
+            items = [...(p1Res.questions || []), ...(p2Res.questions || []), ...(p3Res.questions || [])];
+            if (!items.length) throw singleErr;
+          }
+
           if (!items.length) throw new Error('Không trích xuất được câu hỏi từ PDF');
+
+          items = items.map((q, idx) => {
+            const t = (q.type === 'tf' || Array.isArray(q.subItems)) ? 'tf' : (q.type === 'short' || (!q.options && !q.subItems)) ? 'short' : 'mcq';
+            if (t === 'tf') {
+              return {
+                id: idx + 1, type: 'tf',
+                stem: q.stem || q.question || '',
+                subItems: Array.isArray(q.subItems) ? q.subItems.map((s, si) => ({ key: s.key || ['a','b','c','d'][si] || 'a', text: cleanTrailingPunctuation(s.text || ''), answer: !!s.answer })) : [],
+                solution: q.solution || '', figure: q.figure || null, image: ''
+              };
+            }
+            if (t === 'short') {
+              return { id: idx + 1, type: 'short', question: q.question || q.stem || '', answer: String(q.answer ?? ''), solution: q.solution || '', figure: q.figure || null, image: '' };
+            }
+            const opts = q.options || {};
+            return {
+              id: idx + 1, type: 'mcq', question: q.question || q.stem || '',
+              options: { A: cleanTrailingPunctuation(opts.A || ''), B: cleanTrailingPunctuation(opts.B || ''), C: cleanTrailingPunctuation(opts.C || ''), D: cleanTrailingPunctuation(opts.D || '') },
+              answer: String(q.answer || 'A').trim().toUpperCase().slice(0, 1),
+              solution: q.solution || '', figure: q.figure || null, image: ''
+            };
+          });
 
           statusEl.textContent = `Bước 3/3: Đang cắt hình vẽ 300 DPI Lossless PNG cho ${items.length} câu hỏi...`;
           for (const q of items) {
-            q.image = (q.figure && q.figure.hasFigure && pdfDoc) ? await stitchPdfSegments(pdfDoc, [q.figure], 3.5, true) : '';
+            try {
+              q.image = (q.figure && q.figure.hasFigure && pdfDoc) ? await stitchPdfSegments(pdfDoc, [q.figure], 3.5, true) : '';
+            } catch (cropErr) {
+              q.image = '';
+            }
           }
           if (target.isMock) {
             target.exam.part1 = items.filter(x => x.type === 'mcq').map((x, idx) => Object.assign({}, x, { id: idx + 1 }));

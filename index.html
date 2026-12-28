@@ -3510,12 +3510,45 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       }
     }
 
+    const STANDARD_TIKZ_PREAMBLE_LINES = [
+      '\\usepackage{amsmath,amssymb,tikz,tkz-tab,tkz-euclide,pgfplots}',
+      '\\usetikzlibrary{calc,arrows.meta,angles,quotes,patterns,intersections,positioning}',
+      '\\pgfplotsset{compat=1.18}'
+    ];
+
+    function validateTikzCode(rawTikz) {
+      const code = String(rawTikz || '').trim();
+      if (!code) return { ok: false, warnings: ['Chưa có mã TikZ'] };
+      const warnings = [];
+      const hasBegin = /\\begin\{tikzpicture\}/.test(code);
+      const hasEnd = /\\end\{tikzpicture\}/.test(code);
+      if (!hasBegin || !hasEnd) warnings.push('Thiếu cặp \\begin{tikzpicture}...\\end{tikzpicture}');
+
+      let depth = 0;
+      let unbalanced = false;
+      for (let i = 0; i < code.length; i++) {
+        if (code[i] === '{' && code[i - 1] !== '\\') depth++;
+        else if (code[i] === '}' && code[i - 1] !== '\\') {
+          depth--;
+          if (depth < 0) { unbalanced = true; break; }
+        }
+      }
+      if (unbalanced || depth !== 0) warnings.push('Ngoặc nhọn { } chưa cân bằng');
+      if (/\\(write18|input|include|openout)\b/.test(code)) warnings.push('Chứa lệnh hệ thống không an toàn');
+
+      const usesTkzTab = /\\tkzTab(Init|Line|Var)/.test(code);
+      const usesPgfPlots = /\\begin\{axis\}/.test(code);
+      const usesTkzEuclide = /\\tkz(DefPoint|MarkRightAngle|DrawSegment|LabelPoints)/.test(code);
+      const tag = usesTkzTab ? 'tkz-tab' : usesPgfPlots ? 'pgfplots' : usesTkzEuclide ? 'tkz-euclide' : 'tikz';
+      return { ok: warnings.length === 0, warnings, tag };
+    }
+
     function exportQuestionBankExStyTex(filteredItems) {
       const items = filteredItems && filteredItems.length ? filteredItems : ensureQuestionBankSynced();
       const lines = [
         '\\documentclass[12pt,a4paper]{article}',
         '\\usepackage[utf8]{vietnam}',
-        '\\usepackage{amsmath,amssymb,tikz,tkz-tab}',
+        ...STANDARD_TIKZ_PREAMBLE_LINES,
         '\\usepackage[dethi]{ex_test}',
         '\\begin{document}',
         `% Ngân hàng câu hỏi TechMathEdu — Chuẩn Map ID ex.sty (Tổng: ${items.length} câu)`,
@@ -3674,7 +3707,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       const lines = [
         '\\documentclass[12pt,a4paper]{article}',
         '\\usepackage[utf8]{vietnam}',
-        '\\usepackage{amsmath,amssymb,tikz,tkz-tab}',
+        ...STANDARD_TIKZ_PREAMBLE_LINES,
         '\\usepackage[dethi]{ex_test}',
         '\\usepackage[margin=1.8cm]{geometry}',
         '\\begin{document}',
@@ -3751,6 +3784,145 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       const docHtml = buildWordDocumentHtml('MA TRẬN ĐỀ KIỂM TRA CHUẨN CÔNG VĂN 7991/BGDĐT', '100% Trắc nghiệm 3 phần (Không Tự luận) — Hệ sinh thái TechMathEdu 2027', tableHtml);
       downloadTextBlob('\ufeff' + docHtml, 'Ma-Tran-7991-TechMathEdu.doc', 'application/msword;charset=utf-8');
       showToast('Đã xuất Ma trận Công văn 7991 ra file Word (.doc)!', 'success');
+    }
+
+    function exportMultiExamsToWordDoc(exams, includeSolutions) {
+      if (!Array.isArray(exams) || !exams.length) { showToast('Chưa có mã đề nào để xuất Word', 'warning'); return; }
+      const pagesHtml = exams.map((ex, eIdx) => {
+        const p1 = ex.part1 || [], p2 = ex.part2 || [], p3 = ex.part3 || [];
+        const renderQ = (q, num) => {
+          const idTag = (includeSolutions && q.exId) ? ` <span class="id-tag">${escapeHtml(q.exId)}</span>` : '';
+          let b = `<div class="q-block"><div class="q-head">Câu ${num}.${idTag}</div><div>${formatMathForWordHtml(q.question || q.stem || '')}</div>`;
+          if ((q.type === 'mcq' || q.part === 1) && q.options) {
+            b += `<div class="opts">${['A','B','C','D'].map(k => `<div><b>${k}.</b> ${formatMathForWordHtml(q.options[k] || '')}</div>`).join('')}</div>`;
+          } else if ((q.type === 'tf' || q.part === 2) && Array.isArray(q.subItems)) {
+            b += `<div class="opts">${q.subItems.map((st, si) => `<div><b>${['a','b','c','d'][si] || (si+1)})</b> ${formatMathForWordHtml(st.text || '')}</div>`).join('')}</div>`;
+          }
+          if (includeSolutions) {
+            const ansStr = (q.type === 'tf' || q.part === 2) && Array.isArray(q.subItems)
+              ? q.subItems.map((st, si) => `${['a','b','c','d'][si]}: ${st.answer ? 'Đúng' : 'Sai'}`).join(' | ')
+              : String(q.answer || '');
+            b += `<div class="sol"><b>Đáp án:</b> ${escapeHtml(ansStr)}${q.solution ? `<br><b>Lời giải:</b> ${formatMathForWordHtml(q.solution)}` : ''}</div>`;
+          }
+          b += `</div>`;
+          return b;
+        };
+        const pageBreak = eIdx > 0 ? '<div style="page-break-before: always;"></div>' : '';
+        const headerBox = `
+          <table>
+            <tr>
+              <td class="left" style="width:55%"><b>${escapeHtml(ex.organization || 'SỞ GD&ĐT — TECHMATHEDU')}</b><br><i>${escapeHtml(ex.year || 'Năm học 2026 - 2027')}</i></td>
+              <td style="width:45%"><b>${escapeHtml(ex.title || 'ĐỀ KIỂM TRA TOÁN THPT')}</b><br>Thời gian làm bài: ${ex.durationMinutes || 90} phút — <b>Mã đề: ${escapeHtml(String(ex.examCode || ''))}</b></td>
+            </tr>
+          </table>
+          ${!includeSolutions ? '<p><b>Họ và tên học sinh:</b> ...................................................... <b>Lớp:</b> ............ <b>SBD:</b> ....................</p>' : ''}
+        `;
+        let body = pageBreak + headerBox;
+        if (p1.length) body += `<h2>PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${p1.length} câu)</h2>` + p1.map((q, i) => renderQ(q, i + 1)).join('');
+        if (p2.length) body += `<h2>PHẦN II. Câu trắc nghiệm đúng sai (${p2.length} câu)</h2>` + p2.map((q, i) => renderQ(q, i + 1)).join('');
+        if (p3.length) body += `<h2>PHẦN III. Câu trắc nghiệm trả lời ngắn (${p3.length} câu)</h2>` + p3.map((q, i) => renderQ(q, i + 1)).join('');
+        if (!includeSolutions) body += `<p style="text-align:center;font-weight:bold;margin-top:12pt;">—————— HẾT ——————</p>`;
+        return body;
+      }).join('');
+
+      // Summary Answer Key across all exam codes at the end (for teacher version)
+      let ansKeyHtml = '';
+      if (includeSolutions) {
+        ansKeyHtml = '<div style="page-break-before: always;"></div><h2>BẢNG ĐÁP ÁN TỔNG HỢP CÁC MÃ ĐỀ</h2>';
+        exams.forEach(ex => {
+          ansKeyHtml += `<p><b>Mã đề ${escapeHtml(String(ex.examCode || ''))}:</b></p><table><thead><tr><th>Phần</th><th>Câu</th><th>Map ID</th><th>Đáp án</th></tr></thead><tbody>`;
+          const addRows = (arr, lbl) => (arr || []).map((q, i) => {
+            const ans = Array.isArray(q.subItems) ? q.subItems.map((st, si) => `${['a','b','c','d'][si]}-${st.answer ? 'Đ' : 'S'}`).join(' ') : String(q.answer || '—');
+            return `<tr><td>${lbl}</td><td>${i + 1}</td><td>${escapeHtml(q.exId || '—')}</td><td><b>${escapeHtml(ans)}</b></td></tr>`;
+          }).join('');
+          ansKeyHtml += addRows(ex.part1, 'I') + addRows(ex.part2, 'II') + addRows(ex.part3, 'III') + '</tbody></table>';
+        });
+      }
+
+      const label = includeSolutions ? 'BAN-GIAO-VIEN-CO-LOI-GIAI' : 'BAN-HOC-SINH-DE-THI';
+      const codesStr = exams.map(e => e.examCode).join('-');
+      const docHtml = buildWordDocumentHtml(
+        includeSolutions ? `BỘ ĐỀ THI & LỜI GIẢI (${exams.length} MÃ ĐỀ)` : `BỘ ĐỀ KIỂM TRA (${exams.length} MÃ ĐỀ)`,
+        `Mã đề: ${exams.map(e => e.examCode).join(', ')} — Mở bằng Word có MathType bấm Ctrl+A rồi Alt+\ để chuyển toàn bộ công thức`,
+        pagesHtml + ansKeyHtml
+      );
+      downloadTextBlob('\ufeff' + docHtml, `TechMathEdu-${label}-Ma-${codesStr}.doc`, 'application/msword;charset=utf-8');
+      showToast(`Đã xuất ${exams.length} mã đề Word (${includeSolutions ? 'Bản Giáo viên có lời giải' : 'Bản Học sinh không đáp án'})!`, 'success');
+    }
+
+    function exportMultiExamsToLatex(exams, mode) {
+      if (!Array.isArray(exams) || !exams.length) { showToast('Chưa có mã đề nào để xuất LaTeX', 'warning'); return; }
+      const pkgMode = mode === 'loigiai' ? 'loigiai' : 'dethi';
+      const lines = [
+        '\\documentclass[12pt,a4paper]{article}',
+        '\\usepackage[utf8]{vietnam}',
+        ...STANDARD_TIKZ_PREAMBLE_LINES,
+        `\\usepackage[${pkgMode}]{ex_test}`,
+        '\\usepackage[margin=1.8cm]{geometry}',
+        '\\begin{document}'
+      ];
+      exams.forEach((ex, eIdx) => {
+        if (eIdx > 0) lines.push('\\newpage');
+        lines.push(`\\begin{center}\\textbf{\\Large ${ex.title || 'ĐỀ KIỂM TRA TOÁN THPT'}}\\\\`);
+        lines.push(`\\textit{Mã đề: ${ex.examCode} — Thời gian: ${ex.durationMinutes || 90} phút — TechMathEdu}\\end{center}`);
+        const emitPart = (arr, heading, partType) => {
+          if (!arr || !arr.length) return;
+          lines.push(`\\section*{${heading}}`);
+          arr.forEach(q => {
+            lines.push(`\\begin{ex}%${q.exId || '[2D1N1-1]'}`);
+            lines.push(q.question || q.stem || '');
+            if (q.tikzCode) lines.push('\\begin{center}', String(q.tikzCode).trim(), '\\end{center}');
+            if (partType === 'mcq' && q.options) {
+              lines.push('\\choice');
+              ['A','B','C','D'].forEach(k => lines.push(`{${k === q.answer ? '\\True ' : ''}${q.options[k] || ''}}`));
+            } else if (partType === 'tf' && Array.isArray(q.subItems)) {
+              lines.push('\\choiceTF');
+              q.subItems.forEach(st => lines.push(`{${st.answer ? '\\True ' : ''}${st.text || ''}}`));
+            } else {
+              lines.push(`\\shortans{${q.answer || ''}}`);
+            }
+            if (q.solution) lines.push(`\\loigiai{${q.solution}}`);
+            lines.push('\\end{ex}', '');
+          });
+        };
+        emitPart(ex.part1, 'PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn', 'mcq');
+        emitPart(ex.part2, 'PHẦN II. Câu trắc nghiệm đúng sai', 'tf');
+        emitPart(ex.part3, 'PHẦN III. Câu trắc nghiệm trả lời ngắn', 'short');
+      });
+      lines.push('\\end{document}');
+      const codesStr = exams.map(e => e.examCode).join('-');
+      downloadTextBlob(lines.join('\n'), `TechMathEdu-${pkgMode}-Ma-${codesStr}.tex`, 'text/plain;charset=utf-8');
+      showToast(`Đã xuất ${exams.length} mã đề LaTeX gói ex_test [${pkgMode}]!`, 'success');
+    }
+
+    function exportMatrixSpec7991ToWord(rows, weights, summary) {
+      const w = weights || { p1: 0.25, p2: 1.0, p3: 0.5 };
+      const bodyRows = (rows || []).map((r, idx) => {
+        const nTot = (r.p1N||0) + (r.p2N||0) + (r.p3N||0);
+        const hTot = (r.p1H||0) + (r.p2H||0) + (r.p3H||0);
+        const vTot = (r.p1V||0) + (r.p2V||0) + (r.p3V||0);
+        const yccd = [
+          nTot ? `<b>Nhận biết (N):</b> Nhận diện khái niệm, công thức, tính chất cơ bản của ${escapeHtml(r.topic)} (${nTot} câu).` : '',
+          hTot ? `<b>Thông hiểu (H):</b> Vận dụng tính chất, biến đổi và phân tích bảng/đồ thị thuộc ${escapeHtml(r.topic)} (${hTot} câu).` : '',
+          vTot ? `<b>Vận dụng (V):</b> Giải quyết bài toán tổng hợp, tối ưu và ứng dụng thực tiễn của ${escapeHtml(r.topic)} (${vTot} câu).` : ''
+        ].filter(Boolean).join('<br>');
+        return `<tr><td>${idx+1}</td><td class="left"><b>${escapeHtml(r.topic)}</b></td><td class="left">${yccd || '—'}</td><td>${r.p1N||0}/${r.p1H||0}/${r.p1V||0}</td><td>${r.p2N||0}/${r.p2H||0}/${r.p2V||0}</td><td>${r.p3N||0}/${r.p3H||0}/${r.p3V||0}</td></tr>`;
+      }).join('');
+      const html = `
+        <table>
+          <thead>
+            <tr>
+              <th>TT</th><th>Chuyên đề / Nội dung</th><th>Yêu cầu cần đạt theo 3 mức độ (Biết — Hiểu — Vận dụng)</th>
+              <th>Phần I (N/H/V)<br>${w.p1}đ/câu</th><th>Phần II (N/H/V)<br>${w.p2}đ/câu</th><th>Phần III (N/H/V)<br>${w.p3}đ/câu</th>
+            </tr>
+          </thead>
+          <tbody>${bodyRows}</tbody>
+        </table>
+        <p><b>Tổng hợp:</b> ${summary.sumAllQ} câu (${summary.totPts.toFixed(2)} điểm) — Tỉ lệ điểm: Biết ${summary.pctPtsN}% | Hiểu ${summary.pctPtsH}% | Vận dụng ${summary.pctPtsV}%.</p>
+      `;
+      const docHtml = buildWordDocumentHtml('BẢN ĐẶC TẢ MA TRẬN ĐỀ KIỂM TRA CHUẨN CÔNG VĂN 7991/BGDĐT', '100% Trắc nghiệm 3 phần (Không Tự luận) — TechMathEdu 2027', html);
+      downloadTextBlob('\ufeff' + docHtml, 'Ban-Dac-Ta-7991-TechMathEdu.doc', 'application/msword;charset=utf-8');
+      showToast('Đã xuất Bản Đặc Tả Ma trận Công văn 7991 ra file Word (.doc)!', 'success');
     }
 
     function exportMatrix7991ToLatex(rows, weights, summary) {
@@ -4747,9 +4919,15 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                   <input id="edBankShortAns" type="text" value="${escapeHtml(ed.answer || '')}" class="w-full sm:w-64 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold" placeholder="Ví dụ: 12.5">
                 </div>
               `}
-              <div>
-                <label class="block text-[10px] font-bold text-slate-500 mb-1">Lời giải chi tiết (tùy chọn)</label>
-                <textarea id="edBankSol" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs" placeholder="Nhập lời giải ngắn gọn...">${escapeHtml(ed.solution || '')}</textarea>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Lời giải chi tiết (tùy chọn)</label>
+                  <textarea id="edBankSol" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs" placeholder="Nhập lời giải ngắn gọn...">${escapeHtml(ed.solution || '')}</textarea>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-500 mb-1">Mã hình vẽ TikZ (tùy chọn cho xuất LaTeX)</label>
+                  <textarea id="edBankTikz" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono" placeholder="\begin{tikzpicture}...\end{tikzpicture}">${escapeHtml(ed.tikzCode || '')}</textarea>
+                </div>
               </div>
               <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
                 <div class="text-[10px] font-bold text-slate-500 uppercase mb-1">Xem trước hiển thị KaTeX</div>
@@ -4778,6 +4956,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 <input id="inpImportBankTexFile" type="file" accept=".tex,.txt" class="hidden">
                 <button id="btnExportBankExSty" type="button" class="px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-xs font-extrabold">Xuất LaTeX (.tex)</button>
                 <button id="btnExportBankWord" type="button" class="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold">Xuất Word (.doc)</button>
+                <button id="btnAutoFixBankIds" type="button" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold">Chuẩn hóa ID lỗi</button>
+                <button id="btnExportBankJson" type="button" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-bold">Sao lưu JSON</button>
+                <button id="btnImportBankJson" type="button" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-bold">Nạp JSON</button>
+                <input id="inpImportBankJsonFile" type="file" accept=".json" class="hidden">
                 ${deletedCount > 0 ? `<button id="btnRestoreDeletedBank" type="button" class="px-3 py-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-xs font-bold">Khôi phục đã xóa (${deletedCount})</button>` : ''}
               </div>
             </div>
@@ -4834,6 +5016,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                   </select>
                   <button id="btnBatchApplyLevel" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold">Áp dụng mức</button>
                   <button id="btnBatchExportTex" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-[11px] font-bold">Xuất .tex</button>
+                  <input id="inpBatchTopic" list="dlBankTopics" type="text" placeholder="Đổi chuyên đề..." class="px-2 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-800 text-[11px] w-32">
+                  <button id="btnBatchApplyTopic" type="button" class="px-2 py-1 rounded-lg bg-teal-600 text-white text-[11px] font-bold">Đổi CĐ</button>
+                  <button id="btnPushSelectedToExam" type="button" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold">Đẩy vào Đề</button>
                   <button id="btnBatchExportWord" type="button" class="px-2.5 py-1 rounded-lg bg-blue-700 text-white text-[11px] font-bold">Xuất Word</button>
                   <button id="btnBatchDeleteBank" type="button" class="px-2.5 py-1 rounded-lg ${state.bankBatchDeleteConfirm ? 'bg-rose-700 text-white' : 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'} text-[11px] font-extrabold">${state.bankBatchDeleteConfirm ? 'Xác nhận xóa?' : 'Xóa đã chọn'}</button>
                 </div>
@@ -4882,6 +5067,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                       </td>
                       <td class="px-2.5 py-2 text-right whitespace-nowrap">
                         <button type="button" data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-edit-btn px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] mr-1">Sửa</button>
+                        <button type="button" data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-dup-btn px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 font-bold text-[11px] mr-1" title="Nhân bản câu hỏi">Nhân bản</button>
                         <button type="button" data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-del-btn px-2 py-1 rounded-lg ${isDelConfirm ? 'bg-rose-600 text-white' : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100'} font-bold text-[11px]">${isDelConfirm ? 'Xác nhận?' : 'Xóa'}</button>
                       </td>
                     </tr>
@@ -4969,7 +5155,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               <div class="flex flex-wrap items-center gap-1.5">
                 <button id="btnExportMatrixExcel" type="button" class="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold">Ma trận Excel</button>
                 <button id="btnExportMatrixWord" type="button" class="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold">Ma trận Word (.doc)</button>
+                <button id="btnExportMatrixSpecWord" type="button" class="px-3 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold">Bản Đặc Tả Word</button>
                 <button id="btnExportMatrixTex" type="button" class="px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-xs font-extrabold">Ma trận LaTeX (.tex)</button>
+                <button id="btnImportMatrixFile" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">Nhập Ma trận (.xlsx/.json)</button>
+                <input id="inpImportMatrixFile" type="file" accept=".xlsx,.json" class="hidden">
+                <button id="btnExportMatrixJson" type="button" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-bold">Lưu JSON</button>
               </div>
             </div>
 
@@ -4980,6 +5170,13 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 <button type="button" data-mpreset="thpt2025" class="js-matrix-preset px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-bold hover:border-indigo-500">THPT 2025+ (12-4-6 | 10đ)</button>
                 <button type="button" data-mpreset="midterm" class="js-matrix-preset px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-bold hover:border-indigo-500">Giữa kỳ 45p (12-2-4)</button>
                 <button type="button" data-mpreset="reset" class="js-matrix-preset px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-bold hover:border-indigo-500">Mặc định</button>
+                <button id="btnSaveMatrixTemplate" type="button" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold">+ Lưu mẫu này</button>
+                ${Array.isArray(state.portalData && state.portalData.savedMatrices) && state.portalData.savedMatrices.length ? `
+                  <select id="selSavedMatrix" class="px-2 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-800 font-bold">
+                    <option value="">-- Tải mẫu đã lưu (${state.portalData.savedMatrices.length}) --</option>
+                    ${state.portalData.savedMatrices.map((m, mi) => `<option value="${mi}">${escapeHtml(m.name)}</option>`).join('')}
+                  </select>
+                ` : ''}
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-extrabold text-slate-500">Điểm/câu:</span>
@@ -5110,10 +5307,16 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 </div>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer select-none">
-                  <input id="chkMatrixAutoFill" type="checkbox" ${state.matrixAutoFill !== false ? 'checked' : ''} class="rounded">
-                  <span>Tự động bù câu cùng Phần &amp; cùng Mức độ khi chuyên đề thiếu tồn kho</span>
-                </label>
+                <div class="flex flex-wrap items-center gap-3">
+                  <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer select-none">
+                    <input id="chkMatrixAutoFill" type="checkbox" ${state.matrixAutoFill !== false ? 'checked' : ''} class="rounded">
+                    <span>Tự động bù câu cùng Phần &amp; Mức độ khi thiếu tồn kho</span>
+                  </label>
+                  <select id="selMatrixMultiMode" class="px-2.5 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-800 text-xs font-bold">
+                    <option value="shuffle_same" ${(state.matrixMultiMode || 'shuffle_same') === 'shuffle_same' ? 'selected' : ''}>Nhiều mã đề: Đảo câu &amp; Đảo phương án từ 1 bộ gốc</option>
+                    <option value="independent" ${state.matrixMultiMode === 'independent' ? 'selected' : ''}>Nhiều mã đề: Rút ngẫu nhiên độc lập từ Ngân hàng</option>
+                  </select>
+                </div>
                 <button id="btnGenerateExamFromMatrix" type="button" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Sinh đề mới từ Ma trận</button>
               </div>
             </div>
@@ -5126,9 +5329,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                     <div class="text-xs text-emerald-800 dark:text-emerald-300">Khớp tuyệt đối chuyên đề + mức độ: <b>${genReport.exactMatched} câu</b> · Bù cùng mức độ: <b>${genReport.fallbackFilled} câu</b> · Thiếu: <b>${genReport.missing} câu</b> · Tỉ lệ thực tế: N ${genReport.actualPctN}% / H ${genReport.actualPctH}% / V ${genReport.actualPctV}%</div>
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <button id="btnExportLastGenTex" type="button" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">Xuất Đề LaTeX (.tex)</button>
-                    <button id="btnExportLastGenWord" type="button" class="px-3 py-1.5 rounded-xl bg-blue-700 text-white text-xs font-extrabold">Xuất Đề Word (.doc)</button>
-                    <button id="btnOpenLastGenStudio" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-extrabold">Mở đề trong Studio</button>
+                    <button id="btnExportLastGenWordStudent" type="button" class="px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-extrabold">Word Đề HS (Không ĐA)</button>
+                    <button id="btnExportLastGenWord" type="button" class="px-3 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-extrabold">Word GV (Có Lời Giải)</button>
+                    <button id="btnExportLastGenTex" type="button" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">LaTeX [dethi] (.tex)</button>
+                    <button id="btnExportLastGenTexSol" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold">LaTeX [loigiai] (.tex)</button>
+                    <button id="btnOpenLastGenStudio" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold">Mở đề trong Studio</button>
                   </div>
                 </div>
               </div>
@@ -5393,7 +5598,32 @@ function renderAdminView() {
                   ${curQ.image ? `<button id="btnClearFigAdmin" type="button" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 border border-rose-200 dark:border-rose-800 text-xs font-bold">Xóa hình</button>` : ''}
                 </div>
                 <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Mẹo nhanh: Chụp màn hình hình vẽ bất kỳ rồi nhấn <b>Ctrl + V</b> (hoặc <b>Cmd + V</b>) để dán thẳng vào ${formatQuestionPdfLabel(curQ, qIdx)}</div>
-                <div>${curQ.image ? renderFigureBlock(curQ.image, formatQuestionPdfLabel(curQ, qIdx)) : '<div class="p-6 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-400">Câu này chưa có hình vẽ — bấm Cắt hình HD 300 DPI, Chỉnh tay hoặc nhấn Ctrl+V dán ảnh</div>'}</div>
+                ${(curQ.imageRaster && curQ.imageSvg) ? `
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-1.5">
+                      <div class="flex items-center justify-between text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                        <span>Ảnh gốc 300 DPI (Đối chiếu)</span>
+                        <button id="btnRestoreRasterImg" type="button" class="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 text-[10px] font-bold">Dùng ảnh gốc</button>
+                      </div>
+                      <img src="${curQ.imageRaster}" alt="Ảnh gốc 300 DPI" class="w-full max-h-60 object-contain rounded-lg bg-white border border-slate-200" />
+                    </div>
+                    <div class="p-2.5 rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/40 dark:bg-violet-950/20 space-y-1.5">
+                      <div class="flex items-center justify-between text-[11px] font-extrabold text-violet-700 dark:text-violet-300">
+                        <span>Hình Vector TikZ/SVG (Đang hiển thị)</span>
+                        ${curQ.tikzCode ? (() => { const v = validateTikzCode(curQ.tikzCode); return `<span class="px-2 py-0.5 rounded-md text-[10px] ${v.ok ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-100 text-rose-700'}">${v.ok ? '✓ Chuẩn ' + v.tag : '⚠ ' + v.warnings[0]}</span>`; })() : ''}
+                      </div>
+                      <div class="bg-white rounded-lg border border-violet-200 p-2">${curQ.imageSvg}</div>
+                    </div>
+                  </div>
+                ` : `
+                  <div>${curQ.image ? renderFigureBlock(curQ.image, formatQuestionPdfLabel(curQ, qIdx)) : '<div class="p-6 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-400">Câu này chưa có hình vẽ — bấm Cắt hình HD 300 DPI, Chỉnh tay hoặc nhấn Ctrl+V dán ảnh</div>'}</div>
+                `}
+                ${curQ.image ? `
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <input id="inpTikzRefineNote" type="text" value="${escapeHtml(state.tikzRefineNote || '')}" placeholder="Ghi chú chỉnh hình TikZ cho AI (VD: đổi cạnh AC sang nét đứt, sửa nhãn M thành N)..." class="flex-1 min-w-[220px] px-3 py-1.5 rounded-xl border border-violet-300 dark:border-violet-700 bg-white dark:bg-slate-800 text-xs" />
+                    <button id="btnRefineTikzSvg" type="button" class="px-3 py-1.5 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-extrabold shrink-0">Vẽ lại TikZ theo ghi chú</button>
+                  </div>
+                ` : ''}
               ` : '<p class="text-xs text-slate-400">Bài học này chưa có câu hỏi nào</p>')}
             </div>
 
@@ -6076,6 +6306,26 @@ function renderAdminView() {
           else exportQuestionBankExStyTex(tgt.getQuestions());
         });
       }
+      const btnHtmlNonStudio = document.getElementById('btnExportStandaloneHtml');
+      if (btnHtmlNonStudio && state.adminSubTab !== 'studio') {
+        btnHtmlNonStudio.addEventListener('click', () => {
+          try {
+            const clone = document.documentElement.cloneNode(true);
+            const rEl = clone.querySelector('#appRoot'); if (rEl) rEl.innerHTML = '';
+            const tEl = clone.querySelector('#toastContainer'); if (tEl) tEl.innerHTML = '';
+            clone.querySelectorAll('style[id^="MJX-"], style[data-mjx]').forEach(st => st.remove());
+            const safeSettings = Object.assign({}, state.settings, { geminiApiKey: '' });
+            delete safeSettings.adminPin;
+            const payload = { portalData: state.portalData, settings: safeSettings };
+            const boot = clone.querySelector('#tmePortalBootstrap');
+            if (boot) boot.textContent = JSON.stringify(payload).replace(/<\/script/gi, '<\\/script');
+            downloadTextBlob('<!DOCTYPE html>\n' + clone.outerHTML, 'techmathedu-portal-2027.html', 'text/html;charset=utf-8');
+            showToast('Đã xuất file HTML độc lập sẵn sàng đẩy lên GitHub!', 'success');
+          } catch (err) {
+            showToast('Lỗi xuất HTML: ' + err.message, 'error');
+          }
+        });
+      }
 
       if (state.adminSubTab === 'bank') {
         const getFilteredBank = () => {
@@ -6302,6 +6552,112 @@ function renderAdminView() {
           exportQuestionsToWordDoc(flt, 'NGÂN HÀNG CÂU HỎI TOÁN THPT — TECHMATHEDU 2027', `Chuẩn Map ID ex.sty — Tổng cộng ${flt.length} câu hỏi`, 'Ngan-Hang-ExSty-TechMathEdu.doc', true);
         });
 
+        // Duplicate question
+        document.querySelectorAll('.js-bank-dup-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const bank = ensureQuestionBankSynced();
+            const found = bank.find(b => b.bankId === btn.dataset.bankId);
+            if (!found) return;
+            const copy = JSON.parse(JSON.stringify(found));
+            copy.bankId = 'bk_dup_' + Date.now();
+            copy.question = (copy.question || copy.stem || '') + ' (Bản sao)';
+            copy.stem = copy.question;
+            copy.fingerprint = copy.type + ':' + stripHtmlAndTex(copy.question).replace(/\s+/g, ' ').trim().slice(0, 90).toLowerCase() + '_' + Date.now();
+            copy.sourceLabel = 'Nhân bản từ Ngân hàng';
+            bank.unshift(copy);
+            safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+            showToast('Đã nhân bản câu hỏi thành công!', 'success');
+            renderApp();
+          });
+        });
+
+        // Auto-fix invalid exIds
+        const btnAutoFix = document.getElementById('btnAutoFixBankIds');
+        if (btnAutoFix) btnAutoFix.addEventListener('click', () => {
+          let fixed = 0;
+          ensureQuestionBankSynced().forEach(b => {
+            if (!EX_ID_REGEX.test(String(b.exId || '').trim())) {
+              const meta = inferExStyMetadata(b, b.grade);
+              b.exId = meta.exId; b.grade = meta.grade; b.subj = meta.subj; b.level = meta.level;
+              fixed++;
+            }
+          });
+          safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+          showToast(fixed ? `Đã tự động chuẩn hóa ${fixed} Map ID ex.sty hợp lệ!` : 'Tất cả Map ID trong Ngân hàng đều đã đúng chuẩn!', fixed ? 'success' : 'info');
+          renderApp();
+        });
+
+        // Backup & Restore Bank JSON
+        const btnExpJson = document.getElementById('btnExportBankJson');
+        if (btnExpJson) btnExpJson.addEventListener('click', () => {
+          const data = { version: '2027.1', exportedAt: new Date().toISOString(), questionBank: ensureQuestionBankSynced() };
+          downloadTextBlob(JSON.stringify(data, null, 2), 'Ngan-Hang-ExSty-TechMathEdu.json', 'application/json;charset=utf-8');
+          showToast(`Đã sao lưu ${data.questionBank.length} câu hỏi ra file JSON!`, 'success');
+        });
+        const btnImpJson = document.getElementById('btnImportBankJson');
+        const inpImpJson = document.getElementById('inpImportBankJsonFile');
+        if (btnImpJson && inpImpJson) {
+          btnImpJson.addEventListener('click', () => inpImpJson.click());
+          inpImpJson.addEventListener('change', e => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              try {
+                const parsed = JSON.parse(String(reader.result || '{}'));
+                const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.questionBank) ? parsed.questionBank : []);
+                if (!list.length) { showToast('File JSON không có danh sách câu hỏi hợp lệ', 'warning'); return; }
+                const bank = ensureQuestionBankSynced();
+                const seen = new Set(bank.map(b => b.fingerprint));
+                let added = 0;
+                list.forEach((it, idx) => {
+                  const fp = it.fingerprint || ((it.type || 'mcq') + ':' + stripHtmlAndTex(it.question || it.stem || '').slice(0, 90).toLowerCase());
+                  if (!seen.has(fp)) {
+                    seen.add(fp);
+                    bank.unshift(Object.assign({}, it, { bankId: it.bankId || ('bk_json_' + Date.now() + '_' + idx), fingerprint: fp }));
+                    added++;
+                  }
+                });
+                safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+                showToast(`Đã nạp ${added}/${list.length} câu hỏi mới từ file JSON!`, 'success');
+                renderApp();
+              } catch (err) { showToast('Lỗi đọc file JSON: ' + err.message, 'error'); }
+            };
+            reader.readAsText(file, 'utf-8');
+          });
+        }
+
+        // Batch change topic & Push selected to current Exam
+        const btnBatchTop = document.getElementById('btnBatchApplyTopic');
+        if (btnBatchTop) btnBatchTop.addEventListener('click', () => {
+          const tVal = String((document.getElementById('inpBatchTopic') || {}).value || '').trim();
+          if (!tVal) { showToast('Nhập tên chuyên đề trước khi áp dụng', 'warning'); return; }
+          const set = new Set(state.bankSelectedIds || []);
+          let c = 0;
+          ensureQuestionBankSynced().forEach(b => { if (set.has(b.bankId)) { b.topic = tVal; c++; } });
+          safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+          showToast(`Đã chuyển ${c} câu sang chuyên đề "${tVal}"!`, 'success');
+          renderApp();
+        });
+
+        const btnPushExam = document.getElementById('btnPushSelectedToExam');
+        if (btnPushExam) btnPushExam.addEventListener('click', () => {
+          const tgt = getAdminSelectedLessonObj();
+          if (!tgt || !tgt.isMock) { showToast('Hãy chọn 1 Đề thi thử ở Tab 1 trước khi đẩy câu hỏi vào', 'warning'); return; }
+          const set = new Set(state.bankSelectedIds || []);
+          const picked = ensureQuestionBankSynced().filter(b => set.has(b.bankId));
+          if (!picked.length) return;
+          picked.forEach(q => {
+            const copy = JSON.parse(JSON.stringify(q));
+            if (q.part === 2 || q.type === 'tf') { tgt.exam.part2 = tgt.exam.part2 || []; copy.id = tgt.exam.part2.length + 1; tgt.exam.part2.push(copy); }
+            else if (q.part === 3 || q.type === 'short') { tgt.exam.part3 = tgt.exam.part3 || []; copy.id = tgt.exam.part3.length + 1; tgt.exam.part3.push(copy); }
+            else { tgt.exam.part1 = tgt.exam.part1 || []; copy.id = tgt.exam.part1.length + 1; tgt.exam.part1.push(copy); }
+          });
+          safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+          showToast(`Đã thêm ${picked.length} câu từ Ngân hàng vào Đề Mã ${tgt.exam.examCode}!`, 'success');
+          renderApp();
+        });
+
         // Add & Edit Modal
         const btnAddQ = document.getElementById('btnOpenAddBankQuestion');
         if (btnAddQ) btnAddQ.addEventListener('click', () => {
@@ -6380,6 +6736,8 @@ function renderAdminView() {
           if (edShort) edShort.addEventListener('input', e => { state.bankEditorDraft.answer = e.target.value; });
           const edSol = document.getElementById('edBankSol');
           if (edSol) edSol.addEventListener('input', e => { state.bankEditorDraft.solution = e.target.value; });
+          const edTikz = document.getElementById('edBankTikz');
+          if (edTikz) edTikz.addEventListener('input', e => { state.bankEditorDraft.tikzCode = e.target.value; });
 
           const btnSaveEd = document.getElementById('btnSaveBankEditor');
           if (btnSaveEd) btnSaveEd.addEventListener('click', () => {
@@ -6562,13 +6920,48 @@ function renderAdminView() {
           const createdCodes = [];
           let firstExamCode = '';
           const baseCodeNum = Math.floor(3000 + Math.random() * 6500);
+          const multiMode = state.matrixMultiMode || 'shuffle_same';
+          const shuffleMcqOpts = (q) => {
+            if (!q || !q.options || q.visualType === 'IMAGE_EXACT') return q;
+            const lets = ['A', 'B', 'C', 'D'];
+            const vals = lets.map(k => ({ k, v: q.options[k] || '' }));
+            if (vals.some(x => /(tất cả|cả A|phương án trên)/i.test(x.v))) return q;
+            const shuf = shuffleArrayCopy(vals);
+            const newOpts = {};
+            let newAns = q.answer;
+            shuf.forEach((it, idx) => {
+              newOpts[lets[idx]] = it.v;
+              if (it.k === q.answer) newAns = lets[idx];
+            });
+            q.options = newOpts;
+            q.answer = newAns;
+            return q;
+          };
+
           for (let c = 0; c < numCodes; c++) {
             const code = String(baseCodeNum + c);
             createdCodes.push(code);
             if (!firstExamCode) firstExamCode = code;
-            const p1Copy = c === 0 ? JSON.parse(JSON.stringify(baseP1)) : shuffleArrayCopy(JSON.parse(JSON.stringify(baseP1)));
-            const p2Copy = c === 0 ? JSON.parse(JSON.stringify(baseP2)) : shuffleArrayCopy(JSON.parse(JSON.stringify(baseP2)));
-            const p3Copy = c === 0 ? JSON.parse(JSON.stringify(baseP3)) : shuffleArrayCopy(JSON.parse(JSON.stringify(baseP3)));
+            let p1Copy, p2Copy, p3Copy;
+            if (c === 0) {
+              p1Copy = JSON.parse(JSON.stringify(baseP1));
+              p2Copy = JSON.parse(JSON.stringify(baseP2));
+              p3Copy = JSON.parse(JSON.stringify(baseP3));
+            } else if (multiMode === 'independent') {
+              used.clear();
+              p1Copy = []; p2Copy = []; p3Copy = [];
+              (state.matrixRows || []).forEach(r => {
+                ['N', 'H', 'V'].forEach(lv => {
+                  p1Copy.push(...pick(r.topic, 1, lv, Math.max(0, Number(r['p1' + lv] || 0))));
+                  p2Copy.push(...pick(r.topic, 2, lv, Math.max(0, Number(r['p2' + lv] || 0))));
+                  p3Copy.push(...pick(r.topic, 3, lv, Math.max(0, Number(r['p3' + lv] || 0))));
+                });
+              });
+            } else {
+              p1Copy = shuffleArrayCopy(JSON.parse(JSON.stringify(baseP1))).map(shuffleMcqOpts);
+              p2Copy = shuffleArrayCopy(JSON.parse(JSON.stringify(baseP2)));
+              p3Copy = shuffleArrayCopy(JSON.parse(JSON.stringify(baseP3)));
+            }
             const newExam = {
               title: `${baseTitle} (Mã ${code})`,
               organization: 'TechMathEdu — Sinh tự động theo Ma trận Công văn 7991',
@@ -6605,24 +6998,108 @@ function renderAdminView() {
           renderApp();
         });
 
-        const getLastGenExam = () => {
+        const selMM = document.getElementById('selMatrixMultiMode');
+        if (selMM) selMM.addEventListener('change', e => { state.matrixMultiMode = e.target.value; });
+
+        const btnSaveMT = document.getElementById('btnSaveMatrixTemplate');
+        if (btnSaveMT) btnSaveMT.addEventListener('click', () => {
+          if (!Array.isArray(state.portalData.savedMatrices)) state.portalData.savedMatrices = [];
+          const name = (state.matrixExamTitle || 'Mẫu Ma trận 7991') + ' (' + new Date().toLocaleDateString('vi-VN') + ')';
+          state.portalData.savedMatrices.unshift({ name, rows: JSON.parse(JSON.stringify(state.matrixRows || [])), weights: Object.assign({}, w) });
+          safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+          showToast(`Đã lưu mẫu Ma trận "${name}"!`, 'success');
+          renderApp();
+        });
+
+        const selSavedM = document.getElementById('selSavedMatrix');
+        if (selSavedM) selSavedM.addEventListener('change', e => {
+          const idx = Number(e.target.value);
+          const list = (state.portalData && state.portalData.savedMatrices) || [];
+          if (!isNaN(idx) && list[idx]) {
+            state.matrixRows = JSON.parse(JSON.stringify(list[idx].rows || []));
+            if (list[idx].weights) state.matrixWeights = Object.assign({}, list[idx].weights);
+            showToast(`Đã tải mẫu Ma trận "${list[idx].name}"!`, 'success');
+            renderApp();
+          }
+        });
+
+        const btnExpMatJson = document.getElementById('btnExportMatrixJson');
+        if (btnExpMatJson) btnExpMatJson.addEventListener('click', () => {
+          downloadTextBlob(JSON.stringify({ rows: state.matrixRows || [], weights: w }, null, 2), 'Ma-Tran-7991-TechMathEdu.json', 'application/json;charset=utf-8');
+          showToast('Đã xuất file Ma trận JSON!', 'success');
+        });
+
+        const btnImpMat = document.getElementById('btnImportMatrixFile');
+        const inpImpMat = document.getElementById('inpImportMatrixFile');
+        if (btnImpMat && inpImpMat) {
+          btnImpMat.addEventListener('click', () => inpImpMat.click());
+          inpImpMat.addEventListener('change', async e => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            try {
+              if (file.name.toLowerCase().endsWith('.json')) {
+                const txt = await file.text();
+                const obj = JSON.parse(txt);
+                const rows = Array.isArray(obj) ? obj : (Array.isArray(obj.rows) ? obj.rows : []);
+                if (!rows.length) { showToast('File JSON Ma trận không hợp lệ', 'warning'); return; }
+                state.matrixRows = rows;
+                if (obj.weights) state.matrixWeights = Object.assign({ p1: 0.25, p2: 1.0, p3: 0.5 }, obj.weights);
+                showToast(`Đã nhập Ma trận JSON (${rows.length} chuyên đề)!`, 'success');
+                renderApp();
+              } else if (window.ExcelJS) {
+                const wb = new window.ExcelJS.Workbook();
+                await wb.xlsx.load(await file.arrayBuffer());
+                const ws = wb.worksheets[0];
+                const parsedRows = [];
+                ws.eachRow((row, rIdx) => {
+                  if (rIdx <= 2) return;
+                  const topic = String(row.getCell(1).value || '').trim();
+                  if (!topic || /TỔNG CỘNG|Tỉ lệ/i.test(topic)) return;
+                  parsedRows.push({
+                    topic,
+                    p1N: Math.max(0, Number(row.getCell(2).value) || 0),
+                    p1H: Math.max(0, Number(row.getCell(3).value) || 0),
+                    p1V: Math.max(0, Number(row.getCell(4).value) || 0),
+                    p2N: Math.max(0, Number(row.getCell(5).value) || 0),
+                    p2H: Math.max(0, Number(row.getCell(6).value) || 0),
+                    p2V: Math.max(0, Number(row.getCell(7).value) || 0),
+                    p3N: Math.max(0, Number(row.getCell(8).value) || 0),
+                    p3H: Math.max(0, Number(row.getCell(9).value) || 0),
+                    p3V: Math.max(0, Number(row.getCell(10).value) || 0)
+                  });
+                });
+                if (!parsedRows.length) { showToast('Không đọc được dòng chuyên đề nào từ file Excel Ma trận', 'warning'); return; }
+                state.matrixRows = parsedRows;
+                showToast(`Đã nhập Ma trận Excel (${parsedRows.length} chuyên đề)!`, 'success');
+                renderApp();
+              }
+            } catch (err) {
+              showToast('Lỗi nhập file Ma trận: ' + err.message, 'error');
+            }
+          });
+        }
+
+        const btnExpSpecWord = document.getElementById('btnExportMatrixSpecWord');
+        if (btnExpSpecWord) btnExpSpecWord.addEventListener('click', () => {
+          const sm = computeMatrixSummary(state.matrixRows || [], w);
+          exportMatrixSpec7991ToWord(state.matrixRows || [], w, sm);
+        });
+
+        const getLastGenExams = () => {
           const rep = state.lastMatrixGenReport;
-          if (!rep || !rep.firstExamCode) return null;
-          return (state.portalData.mockExams || []).find(e => String(e.examCode) === String(rep.firstExamCode)) || null;
+          if (!rep || !Array.isArray(rep.codes)) return [];
+          const set = new Set(rep.codes.map(String));
+          return (state.portalData.mockExams || []).filter(e => set.has(String(e.examCode)));
         };
 
-        const btnLastTex = document.getElementById('btnExportLastGenTex');
-        if (btnLastTex) btnLastTex.addEventListener('click', () => {
-          const ex = getLastGenExam();
-          if (ex) exportExamObjToLatex(ex, `de-ma-tran-${ex.examCode}.tex`);
-        });
+        const btnLastWordStu = document.getElementById('btnExportLastGenWordStudent');
+        if (btnLastWordStu) btnLastWordStu.addEventListener('click', () => exportMultiExamsToWordDoc(getLastGenExams(), false));
         const btnLastWord = document.getElementById('btnExportLastGenWord');
-        if (btnLastWord) btnLastWord.addEventListener('click', () => {
-          const ex = getLastGenExam();
-          if (!ex) return;
-          const items = [...(ex.part1||[]), ...(ex.part2||[]), ...(ex.part3||[])];
-          exportQuestionsToWordDoc(items, ex.title, `${ex.organization} — Thời gian: ${ex.durationMinutes || 90} phút`, `De-Ma-Tran-${ex.examCode}.doc`, true);
-        });
+        if (btnLastWord) btnLastWord.addEventListener('click', () => exportMultiExamsToWordDoc(getLastGenExams(), true));
+        const btnLastTex = document.getElementById('btnExportLastGenTex');
+        if (btnLastTex) btnLastTex.addEventListener('click', () => exportMultiExamsToLatex(getLastGenExams(), 'dethi'));
+        const btnLastTexSol = document.getElementById('btnExportLastGenTexSol');
+        if (btnLastTexSol) btnLastTexSol.addEventListener('click', () => exportMultiExamsToLatex(getLastGenExams(), 'loigiai'));
         const btnOpenLast = document.getElementById('btnOpenLastGenStudio');
         if (btnOpenLast) btnOpenLast.addEventListener('click', () => {
           if (state.lastMatrixGenReport && state.lastMatrixGenReport.firstExamCode) {
@@ -8280,9 +8757,9 @@ Chỉ trả về JSON thuần.`;
         } catch (err) { showToast('Lỗi cắt hình: ' + err.message, 'error'); }
       });
 
-      async function vectorizeSingleQuestionToTikzSvg(qObj, idx, loaded, apiKey) {
+      async function vectorizeSingleQuestionToTikzSvg(qObj, idx, loaded, apiKey, refineNote = '') {
         const lbl = formatQuestionPdfLabel(qObj, idx);
-        const cleanTxt = stripHtmlAndTex(qObj.question || qObj.stem || '').slice(0, 240);
+        const cleanTxt = stripHtmlAndTex(qObj.question || qObj.stem || '').slice(0, 280);
         let srcBase64 = '', srcMime = 'image/jpeg';
         const existingRaster = qObj.imageRaster || (String(qObj.image || '').startsWith('data:image') ? qObj.image : '');
         if (existingRaster) {
@@ -8295,10 +8772,22 @@ Chỉ trả về JSON thuần.`;
         } else {
           throw new Error('Cần có ảnh cắt 300 DPI hoặc file PDF gốc');
         }
-        const p = `Quan sát chính xác hình vẽ Toán học của câu "${lbl}" (nội dung: "${cleanTxt}") trong ảnh này và chuyển đổi thành THUẦN VECTOR chuẩn SGK Toán Việt Nam gồm 2 phần khớp nhau tuyệt đối:
-1. "svg": 1 thẻ <svg viewBox="0 0 420 260" xmlns="http://www.w3.org/2000/svg" class="w-full max-w-md h-auto mx-auto">...</svg> nền trắng, nét sắc chuẩn SGK, nét khuất dùng stroke-dasharray="5,4", nhãn font Times New Roman nghiêng, tuyệt đối giữ đúng mọi ký hiệu đỉnh/số liệu/trục tọa độ/bảng biến thiên.
-2. "tikz": Mã LaTeX TikZ biên dịch được ngay bắt đầu bằng \\begin{tikzpicture} và kết thúc bằng \\end{tikzpicture} (dùng dashed cho nét khuất, >=stealth, chuẩn gói tikz/tkz-tab).
-Trả về JSON duy nhất: {"svg":"<svg ...>...</svg>","tikz":"\\begin{tikzpicture}...\\end{tikzpicture}"}`;
+        const refineClause = refineNote ? `\n- YÊU CẦU CHỈNH SỬA CỤ THỂ TỪ GIÁO VIÊN (ƯU TIÊN CAO NHẤT): "${refineNote}"` : '';
+        const p = `Bạn là chuyên gia đồ họa LaTeX/TikZ Toán THPT Việt Nam. Hãy quan sát thật kỹ hình vẽ gốc của câu "${lbl}" (nội dung: "${cleanTxt}") trong ảnh và tái tạo GIỐNG 100% HÌNH GỐC (tuyệt đối không tự bịa thêm bớt nhãn, đỉnh hay số liệu).
+
+BƯỚC 1 — PHÂN TÍCH CẤU TRÚC HÌNH GỐC:
+Xác định đúng 1 trong 4 nhóm và liệt kê đủ mọi nhãn chữ/số, tọa độ, cạnh liền và cạnh đứt có trong ảnh:
+- Nhóm A (Bảng biến thiên / Bảng xét dấu): BẮT BUỘC dùng gói chuẩn tkz-tab (\\tkzTabInit, \\tkzTabLine, \\tkzTabVar với +/, -/, R, d, H), giữ đúng 100% giá trị hàng x, dấu y', hai gạch đứng tiệm cận, giá trị cực trị và hướng mũi tên.
+- Nhóm B (Đồ thị hàm số / Tích phân 2D): Dùng thuần tikz với thư viện chuẩn (calc, arrows.meta, patterns, intersections) hoặc pgfplots (compat=1.18); vẽ đúng trục Ox, Oy (>=stealth), đúng từng vạch chia tọa độ, đường gióng & tiệm cận nét đứt (dashed), chấm tròn cực trị/giao điểm (fill), đúng miền tô gạch (pattern=north east lines hoặc fill=gray!25).
+- Nhóm C (Hình học không gian: chóp, lăng trụ, nón, trụ, cầu, Oxyz & Hình học phẳng): Dùng thuần tikz (calc, angles, quotes, arrows.meta) hoặc tkz-euclide (\\tkzMarkRightAngle); giữ đúng góc nhìn phối cảnh gốc, phân biệt tuyệt đối cạnh nhìn thấy (nét liền) và cạnh bị khuất (dashed), giữ đúng tên mọi đỉnh, ký hiệu góc vuông và trung điểm.
+- Nhóm D (Biểu đồ thống kê / Hình thực tế): Dùng thuần tikz vẽ đúng tỉ lệ cột, trục và số liệu từng nhóm.
+
+BƯỚC 2 — SINH ĐỒNG BỘ 2 MÃ KHỚP NHAU 1-1:
+1. "analysis": Tóm tắt ngắn các đỉnh/nhãn/cạnh nét đứt đã nhận dạng từ ảnh gốc.
+2. "svg": 1 thẻ <svg viewBox="0 0 420 260" xmlns="http://www.w3.org/2000/svg" class="w-full max-w-md h-auto mx-auto">...</svg> nền trắng, nét sắc chuẩn SGK, nét khuất stroke-dasharray="5,4", nhãn font Times New Roman nghiêng, khớp 100% hình gốc.
+3. "tikz": Mã LaTeX TikZ CHỈ DÙNG GÓI LỆNH CHUẨN CÓ SẴN (tikz, tkz-tab, tkz-euclide, pgfplots — tuyệt đối không tự định nghĩa macro ngoài gói chuẩn), bắt đầu bằng \\begin{tikzpicture} và kết thúc bằng \\end{tikzpicture}, biên dịch được ngay trên Overleaf/TeX Live.${refineClause}
+
+Trả về JSON duy nhất: {"analysis":"...","svg":"<svg ...>...</svg>","tikz":"\\begin{tikzpicture}...\\end{tikzpicture}"}`;
         const res = await callGeminiImagePhase(apiKey, srcBase64, srcMime, p);
         const rawSvg = String(res?.svg || '').trim();
         const rawTikz = String(res?.tikz || '').trim();
@@ -8306,8 +8795,13 @@ Trả về JSON duy nhất: {"svg":"<svg ...>...</svg>","tikz":"\\begin{tikzpict
         const cleanSvg = rawSvg.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '');
         setAdminTargetQuestionImage(target, idx, cleanSvg);
         const refQ = getAdminTargetQuestionRef(target, idx);
-        if (refQ && rawTikz) refQ.tikzCode = rawTikz;
-        return { lbl, hasTikz: !!rawTikz };
+        let tikzCheck = { ok: false, warnings: ['Không có mã TikZ'], tag: 'tikz' };
+        if (refQ && rawTikz) {
+          refQ.tikzCode = rawTikz;
+          tikzCheck = validateTikzCode(rawTikz);
+          refQ.tikzValidation = tikzCheck;
+        }
+        return { lbl, hasTikz: !!rawTikz, tikzCheck };
       }
 
       const btnVec = document.getElementById('btnVectorizeSVG');
@@ -8326,6 +8820,42 @@ Trả về JSON duy nhất: {"svg":"<svg ...>...</svg>","tikz":"\\begin{tikzpict
           renderApp();
         } catch (err) { showToast('Lỗi tạo Thuần TikZ/SVG: ' + err.message, 'error'); }
       });
+
+      const inpRefNote = document.getElementById('inpTikzRefineNote');
+      if (inpRefNote) inpRefNote.addEventListener('input', e => { state.tikzRefineNote = e.target.value; });
+
+      const btnRestRas = document.getElementById('btnRestoreRasterImg');
+      if (btnRestRas && curQ && curQ.imageRaster) {
+        btnRestRas.addEventListener('click', () => {
+          const refQ = getAdminTargetQuestionRef(target, qIdx);
+          if (refQ && refQ.imageRaster) {
+            refQ.image = refQ.imageRaster;
+            safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+            showToast('Đã khôi phục hiển thị Ảnh gốc 300 DPI cho câu này!', 'info');
+            renderApp();
+          }
+        });
+      }
+
+      const btnRefTikz = document.getElementById('btnRefineTikzSvg');
+      if (btnRefTikz && curQ) {
+        btnRefTikz.addEventListener('click', async () => {
+          const note = String(state.tikzRefineNote || '').trim();
+          const apiKey = (state.settings && state.settings.geminiApiKey) || '';
+          if (!apiKey) { showToast('Cần nhập Gemini API Key để vẽ lại hình TikZ', 'warning'); return; }
+          const loaded = await ensureLoadedPdf(target.key);
+          btnRefTikz.disabled = true; btnRefTikz.textContent = 'Đang vẽ lại TikZ...';
+          try {
+            const r = await vectorizeSingleQuestionToTikzSvg(curQ, qIdx, loaded, apiKey, note);
+            const vMsg = (r.tikzCheck && r.tikzCheck.ok) ? `chuẩn gói ${r.tikzCheck.tag}` : `lưu ý: ${(r.tikzCheck && r.tikzCheck.warnings || []).join(', ')}`;
+            showToast(`Đã vẽ lại TikZ/SVG cho ${r.lbl} (${vMsg})!`, (r.tikzCheck && r.tikzCheck.ok) ? 'success' : 'warning');
+            renderApp();
+          } catch (err) {
+            showToast('Lỗi vẽ lại TikZ: ' + err.message, 'error');
+            btnRefTikz.disabled = false; btnRefTikz.textContent = 'Vẽ lại TikZ theo ghi chú';
+          }
+        });
+      }
 
       const btnBatchTikz = document.getElementById('btnBatchVectorizeTikz');
       if (btnBatchTikz) btnBatchTikz.addEventListener('click', async () => {
@@ -8461,8 +8991,7 @@ Trả về JSON duy nhất: {"svg":"<svg ...>...</svg>","tikz":"\\begin{tikzpict
         const lines = [
           '\\documentclass[12pt,a4paper]{article}',
           '\\usepackage[utf8]{vietnam}',
-          '\\usepackage{amsmath,amssymb,tikz,tkz-tab}',
-          '\\usetikzlibrary{arrows.meta,angles,quotes}',
+          ...STANDARD_TIKZ_PREAMBLE_LINES,
           '\\usepackage[margin=1.8cm]{geometry}',
           '\\begin{document}',
           `\\section*{${titleText} --- TechMathEdu}`,

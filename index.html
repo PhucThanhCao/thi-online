@@ -2707,7 +2707,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       if (!isFs && state.settings.autoFullscreen !== false) {
         state.examState.fsExits = (state.examState.fsExits || 0) + 1;
       }
-      renderApp();
+      const btnFs = document.getElementById('btnToggleExamFs');
+      if (btnFs) btnFs.innerHTML = `<i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> ${isFs ? 'Đang toàn màn hình' : 'Toàn màn hình'}`;
     });
 
     // =========================================================================
@@ -3141,8 +3142,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         const s = String(state.examState.secondsLeft % 60).padStart(2, '0');
         const ck = document.getElementById('examClock');
         const ckM = document.getElementById('examClockMobile');
+        const ckH = document.getElementById('examClockHeader');
         if (ck) ck.textContent = `${m}:${s}`;
         if (ckM) ckM.textContent = `${m}:${s}`;
+        if (ckH) ckH.textContent = `${m}:${s}`;
         if (state.examState.secondsLeft <= 0) submitExamNow(false);
       }, 1000);
       renderApp();
@@ -4062,7 +4065,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         studentName: '',
         studentClass: '',
         studentEmail: '',
-        honorChecked: false,
+        honorChecked: true,
+        viewMode: 'full',
+        practiceMode: 'exam',
+        lobbyError: '',
         started: false,
         submitted: false,
         cheated: false,
@@ -4093,7 +4099,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         studentName: '',
         studentClass: '',
         studentEmail: '',
-        honorChecked: false,
+        honorChecked: true,
+        viewMode: 'full',
+        practiceMode: 'exam',
+        lobbyError: '',
         started: false,
         submitted: false,
         cheated: false,
@@ -5548,8 +5557,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               <span class="font-extrabold text-xs sm:text-sm truncate">${escapeHtml(es.examTitle)}</span>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              ${es.isMock ? `<span class="text-[11px] font-bold text-slate-500 hidden lg:inline">${escapeHtml(es.organization)}</span>` : ''}
-              ${es.started && !es.submitted ? `<button id="btnToggleExamFs" type="button" class="px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-extrabold flex items-center gap-1"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> ${document.fullscreenElement ? 'Đang toàn màn hình' : 'Toàn màn hình'}</button>` : ''}
+              ${es.started && !es.submitted ? `
+                <span id="examClockHeader" class="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 font-black text-xs sm:text-sm">${String(Math.floor(es.secondsLeft / 60)).padStart(2, '0')}:${String(es.secondsLeft % 60).padStart(2, '0')}</span>
+                <button type="button" class="js-submit-exam-btn px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Nộp bài</button>
+                <button id="btnToggleExamFs" type="button" class="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-extrabold items-center gap-1"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> ${document.fullscreenElement ? 'Đang toàn màn hình' : 'Toàn màn hình'}</button>
+              ` : (es.isMock ? `<span class="text-[11px] font-bold text-slate-500 hidden lg:inline">${escapeHtml(es.organization)}</span>` : '')}
             </div>
           </div>
         </div>
@@ -5625,7 +5637,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                   `).join('')}
                 </div>
               </div>
-              <button id="btnStartTimedExam" type="button" class="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-extrabold shadow">Bắt đầu làm bài ngay (${Math.ceil(es.secondsLeft / 60)} phút)</button>
+              <div id="examLobbyErrorBox" class="${es.lobbyError ? '' : 'hidden '}p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 text-xs font-extrabold text-rose-700 dark:text-rose-200 text-center">${escapeHtml(es.lobbyError || '')}</div>
+              <button id="btnStartTimedExam" type="button" class="w-full py-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-extrabold shadow-md">Bắt đầu làm bài ngay (${Math.ceil(es.secondsLeft / 60)} phút)</button>
             </div>
           </main>
         `;
@@ -5822,6 +5835,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
             `) : ''}
             ${(es.submitted && (visFlags.showScore || visFlags.showAnswer) && es.diagnostic) ? renderDiagnosticCardHtml(es.diagnostic, visFlags.showAnswer) : ''}
             ${questionsColumnHtml}
+            ${!es.submitted ? `
+              <div class="pt-2 pb-4">
+                <button type="button" class="js-submit-exam-btn w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-lg">Hoàn thành &amp; Nộp bài thi ngay</button>
+              </div>
+            ` : ''}
           </div>
 
           <!-- Desktop Sticky Question Palette & Timer -->
@@ -5853,8 +5871,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           </aside>
         </main>
         ${(es.submitted && es.showCompletionModal) ? `
-          <div id="examCompletionModal" class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
-            <div class="relative w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-6 sm:p-7 text-center space-y-4">
+          <div id="examCompletionModal" style="position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);padding:1rem;">
+            <div style="max-height:90vh;overflow-y:auto;" class="relative w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-6 sm:p-7 text-center space-y-4">
               <button id="btnCloseCompletionModalX" type="button" aria-label="Đóng thông báo" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 font-black text-sm flex items-center justify-center">✕</button>
               <div class="mx-auto w-16 h-16 rounded-2xl flex items-center justify-center shadow-lg ${es.cheated ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}">
                 <i data-lucide="${es.cheated ? 'shield-alert' : 'check-circle-2'}" class="w-9 h-9"></i>
@@ -8068,35 +8086,70 @@ function renderAdminView() {
         renderApp();
       });
 
+      const inpStuLive = document.getElementById('inpExamStudent');
+      if (inpStuLive) inpStuLive.addEventListener('input', (e) => {
+        if (state.examState) {
+          state.examState.studentName = e.target.value;
+          state.examState.lobbyError = '';
+        }
+        const errBox = document.getElementById('examLobbyErrorBox');
+        if (errBox) errBox.classList.add('hidden');
+        inpStuLive.classList.remove('ring-2', 'ring-rose-500', 'border-rose-500');
+      });
+      const inpClsLive = document.getElementById('inpExamClass');
+      if (inpClsLive) inpClsLive.addEventListener('input', (e) => { if (state.examState) state.examState.studentClass = e.target.value; });
+      const inpMailLive = document.getElementById('inpExamEmail');
+      if (inpMailLive) inpMailLive.addEventListener('input', (e) => { if (state.examState) state.examState.studentEmail = e.target.value; });
+      const chkHonLive = document.getElementById('chkExamHonor');
+      if (chkHonLive) chkHonLive.addEventListener('change', (e) => {
+        if (state.examState) {
+          state.examState.honorChecked = !!e.target.checked;
+          state.examState.lobbyError = '';
+        }
+        const errBox = document.getElementById('examLobbyErrorBox');
+        if (errBox) errBox.classList.add('hidden');
+      });
+
       const btnStartEx = document.getElementById('btnStartTimedExam');
       if (btnStartEx) btnStartEx.addEventListener('click', () => {
         const nameEl = document.getElementById('inpExamStudent');
         const clsEl = document.getElementById('inpExamClass');
         const emailEl = document.getElementById('inpExamEmail');
         const honorEl = document.getElementById('chkExamHonor');
+        const errBox = document.getElementById('examLobbyErrorBox');
         const name = (nameEl && nameEl.value ? nameEl.value : '').trim();
         const cls = (clsEl && clsEl.value ? clsEl.value : '').trim();
         const email = (emailEl && emailEl.value ? emailEl.value : '').trim();
         const honor = !!(honorEl && honorEl.checked);
         if (!name) {
-          showToast('Vui lòng nhập họ và tên thí sinh trước khi vào thi', 'warning');
-          if (nameEl) nameEl.focus();
+          const msg = 'Vui lòng nhập Họ và tên thí sinh trước khi bắt đầu làm bài!';
+          if (state.examState) state.examState.lobbyError = msg;
+          if (errBox) { errBox.textContent = msg; errBox.classList.remove('hidden'); }
+          if (nameEl) { nameEl.classList.add('ring-2', 'ring-rose-500', 'border-rose-500'); nameEl.focus(); nameEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+          showToast(msg, 'warning');
           return;
         }
         if (!honor) {
-          showToast('Vui lòng tích chọn Cam kết trung thực trước khi vào thi', 'warning');
-          if (honorEl) honorEl.focus();
+          const msg = 'Vui lòng tích chọn ô Cam kết trung thực trước khi vào thi!';
+          if (state.examState) state.examState.lobbyError = msg;
+          if (errBox) { errBox.textContent = msg; errBox.classList.remove('hidden'); }
+          if (honorEl) { honorEl.focus(); }
+          showToast(msg, 'warning');
           return;
         }
         state.examState.studentName = name;
         state.examState.studentClass = cls || '12A1';
         state.examState.studentEmail = email;
         state.examState.honorChecked = true;
+        state.examState.lobbyError = '';
         beginActualExamNow();
       });
 
       const btnSubEx = document.getElementById('btnSubmitExam');
       if (btnSubEx) btnSubEx.addEventListener('click', () => submitExamNow(false));
+      document.querySelectorAll('.js-submit-exam-btn').forEach(b => {
+        b.addEventListener('click', () => submitExamNow(false));
+      });
       const closeCompletionModal = () => {
         if (state.examState) state.examState.showCompletionModal = false;
         const m = document.getElementById('examCompletionModal');

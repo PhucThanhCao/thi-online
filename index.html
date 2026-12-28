@@ -1797,7 +1797,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
     // =========================================================================
     function ensureMockExamsSeed(data) {
       if (!data || typeof data !== 'object') return DEFAULT_PORTAL_DATA;
-      if (!Array.isArray(data.mockExams) || !data.mockExams.length) {
+      if (!Array.isArray(data.mockExams)) {
         data.mockExams = [JSON.parse(JSON.stringify(DEFAULT_EXAM_2008))];
       }
       return data;
@@ -3376,11 +3376,20 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           <div class="lg:col-span-5 space-y-4">
             <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3.5 shadow-sm">
               <h2 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="file-up" class="w-4 h-4 text-indigo-600"></i> 1. Chọn Bài học &amp; Nạp PDF (Lưu IndexedDB)</h2>
-              <div>
-                <label class="block text-[11px] font-bold text-slate-500 mb-1">Gắn dữ liệu vào Đề thi thử hoặc Bài học:</label>
-                <select id="selAdminTarget" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                  ${allTargets.map(it => `<option value="${it.key}" ${it.key === target.key ? 'selected' : ''}>${escapeHtml(it.label)}</option>`).join('')}
-                </select>
+              <div class="space-y-2">
+                <label class="block text-[11px] font-bold text-slate-500">Gắn dữ liệu vào Đề thi thử hoặc Bài học:</label>
+                <div class="flex items-center gap-2">
+                  <select id="selAdminTarget" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                    ${allTargets.map(it => `<option value="${it.key}" ${it.key === target.key ? 'selected' : ''}>${escapeHtml(it.label)}</option>`).join('')}
+                  </select>
+                  <button id="btnDeleteAdminTarget" type="button" title="Xóa đề hoặc bài học đang chọn" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-xs font-extrabold shrink-0 transition">Xóa mục này</button>
+                </div>
+                ${target && target.isMock ? `
+                  <div class="grid grid-cols-3 gap-2 pt-1">
+                    <input id="inpEditMockTitle" type="text" value="${escapeHtml(target.exam.title || '')}" placeholder="Tên đề thi" class="col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-semibold" />
+                    <input id="inpEditMockDuration" type="number" min="5" max="240" value="${Number(target.exam.durationMinutes || 90)}" title="Thời gian làm bài (phút)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold text-center" />
+                  </div>
+                ` : ''}
               </div>
               <div>
                 <label class="block text-[11px] font-bold text-slate-500 mb-1">Gemini API Key (tự xóa sạch khi xuất HTML học sinh):</label>
@@ -3470,7 +3479,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
             <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-600"></i> Thống kê &amp; Bảng điểm chi tiết (${state.results.length})</h3>
-                <span class="text-[11px] font-bold text-slate-400">Đóng khung đầy đủ khi xuất Excel 3 Sheet</span>
+                <div class="flex items-center gap-2">
+                  ${state.results.length ? `<button id="btnClearResultsAdmin" type="button" class="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 border border-rose-200 dark:border-rose-800 text-[11px] font-bold">Xóa bảng điểm thử</button>` : ''}
+                  <button id="btnResetDefaultPortal" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold">Khôi phục gốc</button>
+                </div>
               </div>
               ${state.results.length ? (() => {
                 const tot = state.results.length;
@@ -4045,6 +4057,90 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       });
 
       document.getElementById('selAdminTarget').addEventListener('change', (e) => { state.adminSelectedTarget = e.target.value; state.adminSelectedQIdx = 0; renderApp(); });
+
+      // Safe 2-click Delete selected Mock Exam or Lesson (no browser confirm() popup)
+      const btnDelTarget = document.getElementById('btnDeleteAdminTarget');
+      if (btnDelTarget && target) btnDelTarget.addEventListener('click', () => {
+        if (btnDelTarget.dataset.armed !== '1') {
+          btnDelTarget.dataset.armed = '1';
+          btnDelTarget.textContent = 'Bấm lại để xóa!';
+          btnDelTarget.classList.add('bg-rose-600', 'text-white');
+          setTimeout(() => {
+            if (btnDelTarget && btnDelTarget.dataset.armed === '1') {
+              btnDelTarget.dataset.armed = '0';
+              btnDelTarget.textContent = 'Xóa mục này';
+              btnDelTarget.classList.remove('bg-rose-600', 'text-white');
+            }
+          }, 4000);
+          return;
+        }
+        if (target.isMock) {
+          const list = state.portalData.mockExams || [];
+          const idx = list.findIndex(m => String(m.examCode) === String(target.exam.examCode));
+          if (idx >= 0) list.splice(idx, 1);
+          showToast(`Đã xóa Đề thi thử Mã ${target.exam.examCode}!`, 'success');
+        } else {
+          const parts = target.key.split(':');
+          const g = state.portalData.grades[parts[0]];
+          const ch = g && g.chapters.find(c => c.id === parts[1]);
+          if (ch) {
+            ch.lessons = ch.lessons.filter(l => l.id !== parts[2]);
+            if (!ch.lessons.length && g.chapters.length > 1) {
+              g.chapters = g.chapters.filter(c => c.id !== ch.id);
+            }
+            showToast(`Đã xóa bài "${target.lesson.title}"!`, 'success');
+          }
+        }
+        state.adminSelectedQIdx = 0;
+        const remaining = getAllAdminTargets();
+        state.adminSelectedTarget = remaining[0] ? remaining[0].key : '';
+        safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+        renderApp();
+      });
+
+      const inpEditTitle = document.getElementById('inpEditMockTitle');
+      if (inpEditTitle && target && target.isMock) inpEditTitle.addEventListener('change', (e) => {
+        const v = e.target.value.trim();
+        if (v) { target.exam.title = v; safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData); showToast('Đã cập nhật tên đề thi', 'success'); renderApp(); }
+      });
+
+      const inpEditDur = document.getElementById('inpEditMockDuration');
+      if (inpEditDur && target && target.isMock) inpEditDur.addEventListener('change', (e) => {
+        const mins = Math.max(5, Math.min(240, Number(e.target.value) || 90));
+        target.exam.durationMinutes = mins;
+        safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+        showToast(`Đã cập nhật thời gian thi: ${mins} phút`, 'success');
+      });
+
+      const btnClearRes = document.getElementById('btnClearResultsAdmin');
+      if (btnClearRes) btnClearRes.addEventListener('click', () => {
+        if (btnClearRes.dataset.armed !== '1') {
+          btnClearRes.dataset.armed = '1';
+          btnClearRes.textContent = 'Xác nhận xóa hết điểm?';
+          setTimeout(() => { if (btnClearRes) { btnClearRes.dataset.armed = '0'; btnClearRes.textContent = 'Xóa bảng điểm thử'; } }, 4000);
+          return;
+        }
+        state.results = [];
+        safeSet(STORAGE_KEYS.RESULTS, state.results);
+        showToast('Đã xóa sạch bảng điểm thử nghiệm', 'success');
+        renderApp();
+      });
+
+      const btnResetDef = document.getElementById('btnResetDefaultPortal');
+      if (btnResetDef) btnResetDef.addEventListener('click', () => {
+        if (btnResetDef.dataset.armed !== '1') {
+          btnResetDef.dataset.armed = '1';
+          btnResetDef.textContent = 'Bấm lại để khôi phục!';
+          setTimeout(() => { if (btnResetDef) { btnResetDef.dataset.armed = '0'; btnResetDef.textContent = 'Khôi phục gốc'; } }, 4000);
+          return;
+        }
+        state.portalData = JSON.parse(JSON.stringify(DEFAULT_PORTAL_DATA));
+        state.adminSelectedTarget = 'mock:2008';
+        state.adminSelectedQIdx = 0;
+        safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+        showToast('Đã khôi phục nguyên bản 31 bài học và Đề thi thử Mã 2008!', 'success');
+        renderApp();
+      });
       document.getElementById('selAdminQuestion').addEventListener('change', (e) => { state.adminSelectedQIdx = Number(e.target.value); renderApp(); });
       document.getElementById('inpGeminiKey').addEventListener('change', (e) => {
         state.settings.geminiApiKey = e.target.value.trim();

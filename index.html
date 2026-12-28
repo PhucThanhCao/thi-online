@@ -2089,7 +2089,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         autoFullscreen: true,
         resultDisplayMode: 'SCORE_AND_ANSWER',
         shuffleQuestions: false,
-        shuffleOptions: false
+        shuffleOptions: false,
+        defaultExamViewMode: 'full',
+        showExamOmr: true,
+        examFontSize: 'normal',
+        latexFontSync: true
       }, safeGet(STORAGE_KEYS.SETTINGS, {})),
       activeTab: '12',
       searchQuery: '',
@@ -5628,15 +5632,6 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                   <b>Khuyến cáo quan trọng:</b> Khi bấm <b>Bắt đầu làm bài</b>, hệ thống sẽ bật chế độ giám sát chống rời tab, chống sao chép và chống chụp màn hình. <b>Nghiêm cấm dùng điện thoại chụp hình đề thi hay nhờ AI giải hộ — mọi hành vi vi phạm sẽ bị ghi nhận biên bản và tính 0 ĐIỂM NGAY LẬP TỨC!</b>
                 </p>
               </div>
-              <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
-                <div class="text-xs font-bold text-slate-600 dark:text-slate-300">Chế độ làm bài: <span class="text-indigo-700 dark:text-indigo-300 font-extrabold">Hiện toàn bộ câu hỏi</span></div>
-                <div class="flex items-center gap-1.5">
-                  <span class="text-[11px] font-bold text-slate-500 mr-1">Cỡ chữ:</span>
-                  ${[['normal', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']].map(([fKey, fLbl]) => `
-                    <button type="button" data-lobby-font="${fKey}" class="js-lobby-font-size px-3 py-1.5 rounded-xl border text-xs font-extrabold transition ${(es.fontSize || 'normal') === fKey ? 'bg-amber-600 text-white border-amber-600' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">${fLbl}</button>
-                  `).join('')}
-                </div>
-              </div>
               <div id="examLobbyErrorBox" class="${es.lobbyError ? '' : 'hidden '}p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 text-xs font-extrabold text-rose-700 dark:text-rose-200 text-center">${escapeHtml(es.lobbyError || '')}</div>
               <button id="btnStartTimedExam" type="button" class="w-full py-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-extrabold shadow-md">Bắt đầu làm bài ngay (${Math.ceil(es.secondsLeft / 60)} phút)</button>
             </div>
@@ -5646,8 +5641,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
       const visFlags = getExamVisibilityFlags(es);
       if (!es.flagged || typeof es.flagged !== 'object') es.flagged = {};
-      es.viewMode = 'full';
+      es.viewMode = state.settings.defaultExamViewMode || 'full';
       es.practiceMode = 'exam';
+      es.hideOmr = (state.settings.showExamOmr === false);
+      es.fontSize = state.settings.examFontSize || 'normal';
       if (typeof es.currentQIdx !== 'number' || es.currentQIdx < 0 || es.currentQIdx >= es.questions.length) es.currentQIdx = 0;
       if (!es.activeSectionPart) es.activeSectionPart = (es.questions[0] && es.questions[0].part) ? es.questions[0].part : 1;
       if (!es.omrFilter) es.omrFilter = 'all';
@@ -5763,46 +5760,24 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         });
       }
 
-      const modeBarHtml = `
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-          <div class="flex flex-wrap items-center gap-2 px-1">
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold">Toàn bộ đề thi (${es.questions.length} câu)</span>
-            <span class="text-xs font-bold text-slate-500 dark:text-slate-400">Đã làm <b class="text-emerald-600 dark:text-emerald-400">${answeredCount}/${es.questions.length}</b> (${pctDone}%)</span>
-          </div>
-          <div class="flex items-center gap-1.5">
-            <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-0.5">
-                  ${[['normal', 'A'], ['lg', 'A+'], ['xl', 'A++']].map(([fKey, fLbl]) => `<button type="button" data-exam-font="${fKey}" class="js-exam-font-btn px-2 py-1 rounded-lg text-[11px] font-extrabold ${(es.fontSize || 'normal') === fKey ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'}">${fLbl}</button>`).join('')}
-                </div>
-                <button id="btnToggleLatexFont" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border ${state.settings.latexFontSync !== false ? 'bg-brand-700 text-white border-brand-700' : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">${state.settings.latexFontSync !== false ? 'Font đồng bộ LaTeX' : 'Font Sans hiện đại'}</button>
-                <button id="btnToggleOmrPanel" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border ${es.hideOmr ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">${es.hideOmr ? 'Hiện bảng OMR' : 'Mở rộng 100%'}</button>
-                <button id="btnToggleScratchpad" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${es.showScratchpad ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'}">Bảng nháp nhanh</button>
-          </div>
-        </div>
-        ${es.showScratchpad ? `
-          <div class="bg-amber-50/80 dark:bg-amber-950/30 rounded-2xl border border-amber-300 dark:border-amber-800 p-3 space-y-1.5">
-            <div class="flex items-center justify-between text-xs font-extrabold text-amber-900 dark:text-amber-200">
-              <span>Bảng nháp nhanh trong phòng thi (tự động lưu nháp)</span>
-              <button id="btnClearScratchpad" type="button" class="text-[11px] underline">Xóa nháp</button>
-            </div>
-            <textarea id="txtExamScratchpad" rows="3" placeholder="Ghi chú tính nhẩm, công thức, loại trừ đáp án ngay tại đây mà không cần rời toàn màn hình..." class="w-full px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs">${escapeHtml(es.scratchpad || '')}</textarea>
-          </div>
-        ` : ''}
-      `;
+      const modeBarHtml = '';
 
       return `
         ${renderExamHeaderBar(es)}
         <main class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1 ${es.fontSize === 'xl' ? 'tme-exam-font-xl' : (es.fontSize === 'lg' ? 'tme-exam-font-lg' : '')}">
-          <!-- Mobile Horizontal Question Palette -->
-          <div class="lg:hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
-            <div class="flex items-center justify-between text-xs font-bold">
-              <span>Bản đồ câu hỏi (${answeredCount}/${es.questions.length})</span>
-              ${!es.submitted ? `<span id="examClockMobile" class="text-rose-600 font-black">${mins}:${secs}</span>` : (visFlags.showScore ? `<span class="text-emerald-600 font-black">${es.score.toFixed(2)}đ</span>` : `<span class="text-indigo-600 font-black">Đã nộp bài</span>`)}
+          <!-- Mobile Horizontal Question Palette (Controlled by Teacher) -->
+          ${!es.hideOmr ? `
+            <div class="lg:hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+              <div class="flex items-center justify-between text-xs font-bold">
+                <span>Mục lục câu hỏi (${answeredCount}/${es.questions.length})</span>
+                ${!es.submitted ? `<span id="examClockMobile" class="text-rose-600 font-black">${mins}:${secs}</span>` : (visFlags.showScore ? `<span class="text-emerald-600 font-black">${fmtVnNum(es.score, 2)}đ</span>` : `<span class="text-indigo-600 font-black">Đã nộp bài</span>`)}
+              </div>
+              <div class="flex items-center gap-1.5 overflow-x-auto pb-1">${mobilePaletteHtml}</div>
             </div>
-            <div class="flex items-center gap-1.5 overflow-x-auto pb-1">${mobilePaletteHtml}</div>
-          </div>
+          ` : ''}
 
           <!-- Questions Column -->
-          <div class="${es.hideOmr ? 'lg:col-span-12' : 'lg:col-span-8'} space-y-4">
+          <div class="${es.hideOmr ? 'lg:col-span-12 w-full max-w-4xl mx-auto' : 'lg:col-span-8'} space-y-4">
             ${modeBarHtml}
             ${(!es.submitted && state.settings.autoFullscreen !== false && !document.fullscreenElement) ? `
               <div class="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 flex flex-wrap items-center justify-between gap-2">
@@ -5820,8 +5795,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               <div class="p-5 rounded-2xl border ${es.cheated ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800' : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'} flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <div class="text-xs font-extrabold ${es.cheated ? 'text-rose-600' : 'text-emerald-700 dark:text-emerald-300'}">${es.cheated ? 'VI PHẠM QUY CHẾ PHÒNG THI' : (visFlags.showAnswer ? 'KẾT QUẢ BÀI THI & ĐÁP ÁN CHI TIẾT' : 'KẾT QUẢ ĐIỂM SỐ (ĐÁP ÁN ĐANG ẨN THEO CẤU HÌNH GIÁO VIÊN)')}</div>
-                  <div class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mt-0.5">${es.score.toFixed(2)} / 10,00 điểm</div>
-                  <div class="text-xs font-bold text-slate-600 dark:text-slate-300 mt-1">Phần I: ${(es.breakdown?.p1 || 0).toFixed(2)}đ — Phần II: ${(es.breakdown?.p2 || 0).toFixed(2)}đ — Phần III: ${(es.breakdown?.p3 || 0).toFixed(2)}đ</div>
+                  <div class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mt-0.5">${fmtVnNum(es.score, 2)} / 10,00 điểm</div>
+                  <div class="text-xs font-bold text-slate-600 dark:text-slate-300 mt-1">Phần I: ${fmtVnNum(es.breakdown?.p1 || 0, 2)}đ — Phần II: ${fmtVnNum(es.breakdown?.p2 || 0, 2)}đ — Phần III: ${fmtVnNum(es.breakdown?.p3 || 0, 2)}đ</div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                   <button id="btnExportExamPdfTop" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Xuất Phiếu Điểm PDF A4</button>
@@ -5850,7 +5825,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                   <div class="text-xs font-bold text-slate-400">Thí sinh — Mã đề ${escapeHtml(es.examCode)}</div>
                   <div class="font-extrabold text-sm truncate">${escapeHtml(es.studentName)} (${escapeHtml(es.studentClass)})</div>
                 </div>
-                ${!es.submitted ? `<span id="examClock" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 font-black text-base shrink-0">${mins}:${secs}</span>` : (visFlags.showScore ? `<span class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-700 font-black text-base shrink-0">${es.score.toFixed(2)}đ</span>` : `<span class="px-3 py-1.5 rounded-xl bg-indigo-100 text-indigo-700 font-black text-xs shrink-0">Đã nộp</span>`)}
+                ${!es.submitted ? `<span id="examClock" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 font-black text-base shrink-0">${mins}:${secs}</span>` : (visFlags.showScore ? `<span class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-700 font-black text-base shrink-0">${fmtVnNum(es.score, 2)}đ</span>` : `<span class="px-3 py-1.5 rounded-xl bg-indigo-100 text-indigo-700 font-black text-xs shrink-0">Đã nộp</span>`)}
               </div>
               <div class="space-y-2">
                 <div class="flex items-center justify-between text-xs font-bold text-slate-500">
@@ -6780,6 +6755,41 @@ function renderAdminView() {
                   <input id="chkAutoFullscreen" type="checkbox" ${state.settings.autoFullscreen !== false ? 'checked' : ''} class="w-4 h-4 rounded accent-indigo-600" />
                   <span>Toàn màn hình</span>
                 </label>
+              </div>
+              <div class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                <div class="text-[11px] font-extrabold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Giao diện Phòng thi Học sinh (Học sinh không tự chỉnh)</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Kiểu hiển thị đề thi:</label>
+                    <select id="selTeacherExamViewMode" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                      <option value="full" ${(state.settings.defaultExamViewMode || 'full') === 'full' ? 'selected' : ''}>Hiện tất cả câu (Cuộn toàn đề)</option>
+                      <option value="single" ${state.settings.defaultExamViewMode === 'single' ? 'selected' : ''}>Từng câu tập trung (1 câu/màn hình)</option>
+                      <option value="section" ${state.settings.defaultExamViewMode === 'section' ? 'selected' : ''}>Chia theo từng Phần (I / II / III)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Mục lục câu hỏi (Bảng OMR):</label>
+                    <select id="selTeacherShowOmr" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                      <option value="show" ${state.settings.showExamOmr !== false ? 'selected' : ''}>Bật hiển thị bên cạnh đề thi</option>
+                      <option value="hide" ${state.settings.showExamOmr === false ? 'selected' : ''}>Tắt (Mở rộng đề thi 100%)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Cỡ chữ đề thi:</label>
+                    <select id="selTeacherExamFontSize" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                      <option value="normal" ${(state.settings.examFontSize || 'normal') === 'normal' ? 'selected' : ''}>Vừa (Tiêu chuẩn)</option>
+                      <option value="lg" ${state.settings.examFontSize === 'lg' ? 'selected' : ''}>Lớn</option>
+                      <option value="xl" ${state.settings.examFontSize === 'xl' ? 'selected' : ''}>Rất lớn</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Kiểu chữ &amp; Công thức Toán:</label>
+                    <select id="selTeacherLatexFontSync" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                      <option value="latex" ${state.settings.latexFontSync !== false ? 'selected' : ''}>Đồng bộ LaTeX (STIX Two Text)</option>
+                      <option value="sans" ${state.settings.latexFontSync === false ? 'selected' : ''}>Font Sans hiện đại</option>
+                    </select>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -9491,6 +9501,30 @@ function renderAdminView() {
         state.settings.autoFullscreen = !!e.target.checked;
         safeSet(STORAGE_KEYS.SETTINGS, state.settings);
         showToast(state.settings.autoFullscreen ? 'Đã bật tự động Toàn màn hình khi vào thi' : 'Đã tắt tự động Toàn màn hình', 'info');
+      });
+      const selTView = document.getElementById('selTeacherExamViewMode');
+      if (selTView) selTView.addEventListener('change', (e) => {
+        state.settings.defaultExamViewMode = e.target.value;
+        safeSet(STORAGE_KEYS.SETTINGS, state.settings);
+        showToast('Đã cập nhật kiểu hiển thị đề thi cho học sinh', 'success');
+      });
+      const selTOmr = document.getElementById('selTeacherShowOmr');
+      if (selTOmr) selTOmr.addEventListener('change', (e) => {
+        state.settings.showExamOmr = (e.target.value !== 'hide');
+        safeSet(STORAGE_KEYS.SETTINGS, state.settings);
+        showToast(state.settings.showExamOmr ? 'Đã bật Mục lục câu hỏi cho học sinh' : 'Đã tắt Mục lục câu hỏi (mở rộng đề 100%)', 'success');
+      });
+      const selTFont = document.getElementById('selTeacherExamFontSize');
+      if (selTFont) selTFont.addEventListener('change', (e) => {
+        state.settings.examFontSize = e.target.value;
+        safeSet(STORAGE_KEYS.SETTINGS, state.settings);
+        showToast('Đã cập nhật cỡ chữ đề thi cho học sinh', 'success');
+      });
+      const selTLatex = document.getElementById('selTeacherLatexFontSync');
+      if (selTLatex) selTLatex.addEventListener('change', (e) => {
+        state.settings.latexFontSync = (e.target.value !== 'sans');
+        safeSet(STORAGE_KEYS.SETTINGS, state.settings);
+        showToast(state.settings.latexFontSync ? 'Đã bật font đồng bộ LaTeX (STIX Two Text)' : 'Đã chuyển sang font Sans hiện đại', 'success');
       });
 
       // Unified PDF -> Gemini LaTeX -> Exact Single-Page 300 DPI Figure Pipeline

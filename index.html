@@ -5150,7 +5150,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       // Optional Google Sheets / Gmail Apps Script Webhook Sync (text/plain avoids CORS preflight drop on Apps Script)
       sendResultToAppsScriptWebhook(record);
 
-      showToast(cheated ? 'Phát hiện rời phòng thi — hệ thống dừng bài và chấm 0,00 điểm!' : `Đã nộp bài! Điểm của bạn: ${es.score.toFixed(2)} / 10,00`, cheated ? 'error' : 'success');
+      es.correctCount = correctCount;
+      es.wrongCount = wrongCount;
+      es.rank = rank;
+      es.showCompletionModal = true;
+      showToast(cheated ? 'Phát hiện vi phạm quy chế — hệ thống dừng bài và chấm 0,00 điểm!' : `Đã nộp bài! Điểm của bạn: ${fmtVnNum(es.score, 2)} / 10,00`, cheated ? 'error' : 'success');
       renderApp();
     }
 
@@ -5612,41 +5616,13 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                   <b>Khuyến cáo quan trọng:</b> Khi bấm <b>Bắt đầu làm bài</b>, hệ thống sẽ bật chế độ giám sát chống rời tab, chống sao chép và chống chụp màn hình. <b>Nghiêm cấm dùng điện thoại chụp hình đề thi hay nhờ AI giải hộ — mọi hành vi vi phạm sẽ bị ghi nhận biên bản và tính 0 ĐIỂM NGAY LẬP TỨC!</b>
                 </p>
               </div>
-              <div class="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 space-y-3">
-                <div class="font-extrabold text-xs uppercase tracking-wide text-indigo-800 dark:text-indigo-300">Tùy chọn Hình thức &amp; Giao diện Làm bài</div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div>
-                    <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">1. Hình thức hiển thị câu hỏi</div>
-                    <div class="grid grid-cols-1 gap-1.5">
-                      ${[
-                        ['full', 'Hiện tất cả câu (Cuộn toàn đề)'],
-                        ['single', 'Từng câu tập trung (1 câu / màn hình)'],
-                        ['section', 'Chia theo từng Phần (I / II / III)']
-                      ].map(([mKey, mLbl]) => `
-                        <button type="button" data-lobby-view="${mKey}" class="js-lobby-view-mode text-left px-3 py-2 rounded-xl border text-xs font-extrabold transition ${(es.viewMode || 'full') === mKey ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-400'}">${mLbl}</button>
-                      `).join('')}
-                    </div>
-                  </div>
-                  <div>
-                    <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">2. Chế độ làm bài</div>
-                    <div class="grid grid-cols-1 gap-1.5">
-                      ${[
-                        ['exam', 'Thi thử tính giờ (Nộp mới chấm)'],
-                        ['instant', 'Luyện tập (Chấm &amp; lời giải tức thì)']
-                      ].map(([pKey, pLbl]) => `
-                        <button type="button" data-lobby-practice="${pKey}" class="js-lobby-practice-mode text-left px-3 py-2 rounded-xl border text-xs font-extrabold transition ${(es.practiceMode || 'exam') === pKey ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-400'}">${pLbl}</button>
-                      `).join('')}
-                    </div>
-                  </div>
-                  <div>
-                    <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">3. Cỡ chữ đề thi &amp; Màn hình</div>
-                    <div class="flex items-center gap-1.5 mb-2">
-                      ${[['normal', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']].map(([fKey, fLbl]) => `
-                        <button type="button" data-lobby-font="${fKey}" class="js-lobby-font-size flex-1 py-2 rounded-xl border text-xs font-extrabold transition ${(es.fontSize || 'normal') === fKey ? 'bg-amber-600 text-white border-amber-600' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">${fLbl}</button>
-                      `).join('')}
-                    </div>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400">Hỗ trợ cắm cờ xem lại, bảng nháp nhanh, tự lưu bài và chuyển đổi mọi chế độ ngay khi đang làm bài.</div>
-                  </div>
+              <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
+                <div class="text-xs font-bold text-slate-600 dark:text-slate-300">Chế độ làm bài: <span class="text-indigo-700 dark:text-indigo-300 font-extrabold">Hiện toàn bộ câu hỏi</span></div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[11px] font-bold text-slate-500 mr-1">Cỡ chữ:</span>
+                  ${[['normal', 'Vừa'], ['lg', 'Lớn'], ['xl', 'Rất lớn']].map(([fKey, fLbl]) => `
+                    <button type="button" data-lobby-font="${fKey}" class="js-lobby-font-size px-3 py-1.5 rounded-xl border text-xs font-extrabold transition ${(es.fontSize || 'normal') === fKey ? 'bg-amber-600 text-white border-amber-600' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">${fLbl}</button>
+                  `).join('')}
                 </div>
               </div>
               <button id="btnStartTimedExam" type="button" class="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-extrabold shadow">Bắt đầu làm bài ngay (${Math.ceil(es.secondsLeft / 60)} phút)</button>
@@ -5657,7 +5633,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
       const visFlags = getExamVisibilityFlags(es);
       if (!es.flagged || typeof es.flagged !== 'object') es.flagged = {};
-      if (!es.viewMode) es.viewMode = state.settings.defaultExamViewMode || 'full';
+      es.viewMode = 'full';
+      es.practiceMode = 'exam';
       if (typeof es.currentQIdx !== 'number' || es.currentQIdx < 0 || es.currentQIdx >= es.questions.length) es.currentQIdx = 0;
       if (!es.activeSectionPart) es.activeSectionPart = (es.questions[0] && es.questions[0].part) ? es.questions[0].part : 1;
       if (!es.omrFilter) es.omrFilter = 'all';
@@ -5775,13 +5752,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
       const modeBarHtml = `
         <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-[11px] font-extrabold text-slate-500 px-1">Chế độ làm bài:</span>
-            ${[
-              ['full', 'Hiện tất cả câu'],
-              ['single', 'Từng câu tập trung'],
-              ...(hasParts ? [['section', 'Chia theo từng Phần']] : [])
-            ].map(([mKey, mLbl]) => `<button type="button" data-exam-mode="${mKey}" class="js-exam-mode-btn px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${es.viewMode === mKey ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'}">${mLbl}</button>`).join('')}
+          <div class="flex flex-wrap items-center gap-2 px-1">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold">Toàn bộ đề thi (${es.questions.length} câu)</span>
+            <span class="text-xs font-bold text-slate-500 dark:text-slate-400">Đã làm <b class="text-emerald-600 dark:text-emerald-400">${answeredCount}/${es.questions.length}</b> (${pctDone}%)</span>
           </div>
           <div class="flex items-center gap-1.5">
             <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-0.5">
@@ -5879,6 +5852,57 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
             </div>
           </aside>
         </main>
+        ${(es.submitted && es.showCompletionModal) ? `
+          <div id="examCompletionModal" class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
+            <div class="relative w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-6 sm:p-7 text-center space-y-4">
+              <button id="btnCloseCompletionModalX" type="button" aria-label="Đóng thông báo" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 font-black text-sm flex items-center justify-center">✕</button>
+              <div class="mx-auto w-16 h-16 rounded-2xl flex items-center justify-center shadow-lg ${es.cheated ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}">
+                <i data-lucide="${es.cheated ? 'shield-alert' : 'check-circle-2'}" class="w-9 h-9"></i>
+              </div>
+              <div class="space-y-1">
+                <div class="text-xs font-black uppercase tracking-wider ${es.cheated ? 'text-rose-600' : 'text-emerald-600'}">${es.cheated ? 'Thông báo vi phạm quy chế' : 'Hoàn thành bài thi'}</div>
+                <h3 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">${es.cheated ? 'Đã dừng bài thi!' : 'Chúc mừng bạn đã nộp bài thành công!'}</h3>
+                <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">${escapeHtml(es.studentName || 'Thí sinh')} (${escapeHtml(es.studentClass || '')}) — Mã đề ${escapeHtml(es.examCode || '')}</p>
+              </div>
+              ${visFlags.showScore ? `
+                <div class="p-4 rounded-2xl ${es.cheated ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800' : 'bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800'} space-y-2">
+                  <div class="text-xs font-bold text-slate-500 dark:text-slate-400">Tổng điểm bài làm</div>
+                  <div class="text-4xl font-black ${es.cheated ? 'text-rose-600' : 'text-emerald-600 dark:text-emerald-400'}">${fmtVnNum(es.score, 2)} <span class="text-lg font-extrabold text-slate-400">/ 10,00</span></div>
+                  <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 shadow-sm">Xếp loại: ${escapeHtml(es.rank || 'Hoàn thành')}</span>
+                    <span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 shadow-sm">Đúng ${es.correctCount || 0}/${es.questions.length} câu</span>
+                  </div>
+                  ${es.breakdown ? `
+                    <div class="grid grid-cols-3 gap-2 pt-2">
+                      <div class="p-2 rounded-xl bg-white/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700">
+                        <div class="text-[10px] font-bold text-slate-500">Phần I</div>
+                        <div class="text-sm font-black text-indigo-600 dark:text-indigo-400">${fmtVnNum(es.breakdown.p1, 2)}đ</div>
+                      </div>
+                      <div class="p-2 rounded-xl bg-white/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700">
+                        <div class="text-[10px] font-bold text-slate-500">Phần II</div>
+                        <div class="text-sm font-black text-violet-600 dark:text-violet-400">${fmtVnNum(es.breakdown.p2, 2)}đ</div>
+                      </div>
+                      <div class="p-2 rounded-xl bg-white/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700">
+                        <div class="text-[10px] font-bold text-slate-500">Phần III</div>
+                        <div class="text-sm font-black text-amber-600 dark:text-amber-400">${fmtVnNum(es.breakdown.p3, 2)}đ</div>
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              ` : `
+                <div class="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs font-semibold text-indigo-800 dark:text-indigo-200 leading-relaxed">
+                  Bài làm của bạn đã được hệ thống ghi nhận đầy đủ và gửi về giáo viên chấm điểm.
+                </div>
+              `}
+              ${es.cheated && es.warningNotice ? `<div class="text-xs font-bold text-rose-600 dark:text-rose-400">${escapeHtml(es.warningNotice)}</div>` : ''}
+              <div class="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
+                <button id="btnCloseCompletionModal" type="button" class="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Xem chi tiết bài làm</button>
+                ${visFlags.showScore ? `<button id="btnModalExportPdf" type="button" class="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">Xuất PDF</button>` : ''}
+                <button id="btnModalBackHub" type="button" class="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold">Về trang chủ</button>
+              </div>
+            </div>
+          </div>
+        ` : ''}
       `;
     }
 
@@ -8073,6 +8097,23 @@ function renderAdminView() {
 
       const btnSubEx = document.getElementById('btnSubmitExam');
       if (btnSubEx) btnSubEx.addEventListener('click', () => submitExamNow(false));
+      const closeCompletionModal = () => {
+        if (state.examState) state.examState.showCompletionModal = false;
+        const m = document.getElementById('examCompletionModal');
+        if (m) m.remove();
+      };
+      const btnCloseCM = document.getElementById('btnCloseCompletionModal');
+      if (btnCloseCM) btnCloseCM.addEventListener('click', closeCompletionModal);
+      const btnCloseCMX = document.getElementById('btnCloseCompletionModalX');
+      if (btnCloseCMX) btnCloseCMX.addEventListener('click', closeCompletionModal);
+      const btnModalPdf = document.getElementById('btnModalExportPdf');
+      if (btnModalPdf) btnModalPdf.addEventListener('click', () => exportScorePdfA4());
+      const btnModalHub = document.getElementById('btnModalBackHub');
+      if (btnModalHub) btnModalHub.addEventListener('click', () => {
+        if (state.examState && state.examState.timerId) clearInterval(state.examState.timerId);
+        state.activeView = 'hub';
+        renderApp();
+      });
       const btnTogFs = document.getElementById('btnToggleExamFs');
       if (btnTogFs) btnTogFs.addEventListener('click', () => {
         if (document.fullscreenElement) exitFullscreenSafe(); else requestFullscreenSafe();

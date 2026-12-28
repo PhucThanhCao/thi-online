@@ -7085,45 +7085,64 @@ function renderAdminView() {
         <main class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
           <!-- Left Column -->
           <div class="lg:col-span-5 space-y-4">
-            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3.5 shadow-sm">
-              <h2 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="file-up" class="w-4 h-4 text-indigo-600"></i> 1. Chọn Bài học &amp; Nạp PDF (Lưu IndexedDB)</h2>
-              <div class="space-y-2">
-                <label class="block text-[11px] font-bold text-slate-500">Gắn dữ liệu vào Đề thi thử hoặc Bài học:</label>
-                <div class="flex items-center gap-2">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="font-extrabold text-sm flex items-center gap-2 text-slate-900 dark:text-white"><i data-lucide="file-up" class="w-4 h-4 text-indigo-600"></i> Nạp &amp; Tách Đề PDF</h2>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${state.settings.geminiApiKey ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'}">${state.settings.geminiApiKey ? 'Đã sẵn sàng API' : 'Chưa có API Key'}</span>
+              </div>
+
+              <!-- Bước 1: Chọn đích lưu -->
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-1.5">
                   <select id="selAdminTarget" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
                     ${allTargets.map(it => `<option value="${it.key}" ${target && it.key === target.key ? 'selected' : ''}>${escapeHtml(it.label)}</option>`).join('')}
                   </select>
-                  <button id="btnDeleteAdminTarget" type="button" title="Xóa đề hoặc bài học đang chọn" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-xs font-extrabold shrink-0 transition">Xóa mục này</button>
+                  <button id="btnDeleteAdminTarget" type="button" title="Xóa đề hoặc bài học đang chọn" class="px-2.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-xs font-extrabold shrink-0 transition">Xóa</button>
                 </div>
                 ${target && target.isMock ? `
-                  <div class="grid grid-cols-3 gap-2 pt-1">
-                    <input id="inpEditMockTitle" type="text" value="${escapeHtml(target.exam.title || '')}" placeholder="Tên đề thi" class="col-span-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-semibold" />
-                    <input id="inpEditMockDuration" type="number" min="5" max="240" value="${Number(target.exam.durationMinutes || 90)}" title="Thời gian làm bài (phút)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold text-center" />
+                  <div class="grid grid-cols-4 gap-1.5">
+                    <input id="inpEditMockTitle" type="text" value="${escapeHtml(target.exam.title || '')}" placeholder="Tên đề thi" class="col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-semibold" />
+                    <input id="inpEditMockDuration" type="number" min="5" max="240" value="${Number(target.exam.durationMinutes || 90)}" title="Thời gian làm bài (phút)" class="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold text-center" />
                   </div>
                 ` : ''}
               </div>
-              <div>
-                <label class="block text-[11px] font-bold text-slate-500 mb-1">Gemini API Key (tự xóa sạch khi xuất HTML học sinh):</label>
-                <input id="inpGeminiKey" type="password" value="${escapeHtml(state.settings.geminiApiKey || '')}" placeholder="Dán mã AIzaSy..." class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono" />
-              </div>
-              <div class="space-y-2">
-                <label class="block text-[11px] font-bold text-slate-500">Google Sheets / Gmail Apps Script Webhook (kết thúc bằng /exec):</label>
-                <input id="inpWebhookUrl" type="url" value="${escapeHtml(state.settings.webhookUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono" />
-                <div class="flex items-center gap-2">
-                  <input id="inpTeacherEmail" type="email" value="${escapeHtml(state.settings.teacherEmail || '')}" placeholder="Gmail giáo viên nhận thông báo (VD: giao_vien@gmail.com)" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
-                  <button id="btnTestWebhook" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shrink-0">Gửi thử Gmail</button>
+
+              <!-- Bước 2: Khu vực chọn & chạy PDF siêu gọn -->
+              <div class="p-3 rounded-xl border border-dashed border-indigo-300 dark:border-indigo-700 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-2">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <label class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer shadow-sm transition">
+                    <i data-lucide="upload" class="w-3.5 h-3.5"></i> Chọn tệp PDF
+                    <input id="inpPdfFile" type="file" accept=".pdf" class="hidden" />
+                  </label>
+                  <button id="btnRunPdfConvert" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Tách đề &amp; Cắt hình
+                  </button>
                 </div>
+                <div id="pdfIdbStatus" class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">Chưa chọn tệp PDF</div>
+                <div id="pdfConvertStatus" class="hidden px-2.5 py-2 rounded-lg bg-white/90 dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"></div>
               </div>
-              <div class="p-4 rounded-xl border-2 border-dashed border-indigo-300 dark:border-indigo-700 bg-indigo-50/50 dark:bg-indigo-950/20 text-center space-y-2.5">
-                <label class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer shadow">
-                  <i data-lucide="upload" class="w-4 h-4"></i> Chọn File PDF (1 Lần Duy Nhất)
-                  <input id="inpPdfFile" type="file" accept=".pdf" class="hidden" />
-                </label>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400">Chọn xong PDF có thể bấm <b>+ Thêm vào Chương trình</b> bên dưới để tạo đề mới và tự chạy ngay</p>
-                <button id="btnRunPdfConvert" type="button" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Chạy tách đề &amp; Cắt hình 300 DPI vào mục đang chọn</button>
-              </div>
-              <div id="pdfIdbStatus" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">Đang kiểm tra kho PDF IndexedDB...</div>
-              <div id="pdfConvertStatus" class="hidden px-3 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-xs font-bold text-indigo-700 dark:text-indigo-300"></div>
+
+              <!-- Cấu hình API & Gmail gom gọn trong ngăn đóng mở -->
+              <details ${state.settings.geminiApiKey ? '' : 'open'} class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40">
+                <summary class="px-3 py-2 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 cursor-pointer select-none flex items-center justify-between">
+                  <span>Cài đặt Gemini API Key, Google Sheets &amp; Gmail</span>
+                  <span class="text-[10px] font-semibold text-slate-400">Nhấn để mở/thu gọn</span>
+                </summary>
+                <div class="px-3 pb-3 pt-1 space-y-2 border-t border-slate-200/80 dark:border-slate-700/80">
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Gemini API Key (tự ẩn khi xuất HTML học sinh)</label>
+                    <input id="inpGeminiKey" type="password" value="${escapeHtml(state.settings.geminiApiKey || '')}" placeholder="Dán mã AIzaSy..." class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Apps Script Webhook (/exec)</label>
+                    <input id="inpWebhookUrl" type="url" value="${escapeHtml(state.settings.webhookUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono" />
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <input id="inpTeacherEmail" type="email" value="${escapeHtml(state.settings.teacherEmail || '')}" placeholder="Gmail giáo viên nhận thông báo" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold" />
+                    <button id="btnTestWebhook" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shrink-0">Gửi thử</button>
+                  </div>
+                </div>
+              </details>
             </div>
 
             <!-- Exam Room Policy, Shuffle & Result Visibility Card -->
@@ -7328,14 +7347,14 @@ function renderAdminView() {
                 </div>
               ` : (curQ ? `
                 <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-sm">${formatQuestionStemHtml(curQ.question || curQ.stem || '', !!curQ.image)}</div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button id="btnAutoCropHD" type="button" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">Cắt hình HD 300 DPI (AI)</button>
-                  <button id="btnVectorizeSVG" type="button" class="px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold">Thuần TikZ/SVG (AI)</button>
-                  <button id="btnManualCropHD" type="button" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">Chỉnh tay (mở đúng trang)</button>
-                  ${(curQ.imageRaster && curQ.imageSvg) ? `<button id="btnToggleRasterSvg" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">Đổi 300 DPI ↔ TikZ/SVG</button>` : ''}
-                  ${curQ.tikzCode ? `<button id="btnCopyTikzCode" type="button" class="px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold">Chép mã TikZ</button>` : ''}
-                  <button id="btnNormalizeTablesLatex" type="button" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold">Chuẩn hóa Bảng LaTeX</button>
-                  ${curQ.image ? `<button id="btnClearFigAdmin" type="button" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 border border-rose-200 dark:border-rose-800 text-xs font-bold">Xóa hình</button>` : ''}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button id="btnAutoCropHD" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">Cắt hình 300 DPI</button>
+                  <button id="btnVectorizeSVG" type="button" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold">Vẽ TikZ/SVG (AI)</button>
+                  <button id="btnManualCropHD" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">Cắt tay</button>
+                  ${(curQ.imageRaster && curQ.imageSvg) ? `<button id="btnToggleRasterSvg" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-bold">Đổi 300 DPI ↔ SVG</button>` : ''}
+                  ${curQ.tikzCode ? `<button id="btnCopyTikzCode" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-bold">Chép mã TikZ</button>` : ''}
+                  <button id="btnNormalizeTablesLatex" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-bold">Chuẩn hóa bảng</button>
+                  ${curQ.image ? `<button id="btnClearFigAdmin" type="button" class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 border border-rose-200 dark:border-rose-800 text-xs font-bold">Xóa hình</button>` : ''}
                 </div>
                 <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Mẹo nhanh: Chụp màn hình hình vẽ bất kỳ rồi nhấn <b>Ctrl + V</b> (hoặc <b>Cmd + V</b>) để dán thẳng vào ${formatQuestionPdfLabel(curQ, qIdx)}</div>
                 ${(curQ.imageRaster && curQ.imageSvg) ? `

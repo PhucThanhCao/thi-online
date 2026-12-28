@@ -3141,53 +3141,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       } catch (e) {}
     }
 
-    let __tmeBriefingFallbackTimer = null;
-
-    function speakProctorWarning(customMsg, onFinishedCallback) {
-      const defaultMsg = 'Chú ý! Phòng thi trực tuyến TechMath Edu đã kích hoạt chế độ bảo mật toàn màn hình. Nghiêm cấm sử dụng điện thoại chụp hình đề thi, chụp màn hình, chuyển tab hoặc dùng AI giải hộ. Mọi hành vi vi phạm quy chế sẽ bị lập biên bản và tính không điểm ngay lập tức!';
-      const text = customMsg || defaultMsg;
-      let finished = false;
-      const fireDone = () => {
-        if (finished) return;
-        finished = true;
-        clearTimeout(__tmeBriefingFallbackTimer);
-        if (typeof onFinishedCallback === 'function') onFinishedCallback();
-      };
-      playSecurityChime(!!customMsg);
-      try {
-        if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(text);
-          utter.lang = 'vi-VN';
-          utter.rate = 0.98;
-          utter.pitch = 1.0;
-          const voices = window.speechSynthesis.getVoices() || [];
-          const viVoice = voices.find(v => /vi/i.test(v.lang));
-          if (viVoice) utter.voice = viVoice;
-          utter.onend = () => fireDone();
-          utter.onerror = () => fireDone();
-          window.speechSynthesis.speak(utter);
-          // Safety fallback in case browser mutes/stalls speechSynthesis onend
-          if (typeof onFinishedCallback === 'function') {
-            clearTimeout(__tmeBriefingFallbackTimer);
-            __tmeBriefingFallbackTimer = setTimeout(() => fireDone(), 16000);
-          }
-        } else if (typeof onFinishedCallback === 'function') {
-          clearTimeout(__tmeBriefingFallbackTimer);
-          __tmeBriefingFallbackTimer = setTimeout(() => fireDone(), 4500);
-        }
-      } catch (e) {
-        if (typeof onFinishedCallback === 'function') {
-          clearTimeout(__tmeBriefingFallbackTimer);
-          __tmeBriefingFallbackTimer = setTimeout(() => fireDone(), 3500);
-        }
-      }
-    }
+    function speakProctorWarning() {}
 
     function beginActualExamNow() {
-      if (!state.examState || state.examState.started) return;
-      clearTimeout(__tmeBriefingFallbackTimer);
-      try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
+      if (!state.examState) return;
       state.examState.briefingInProgress = false;
       state.examState.started = true;
       state.examState.cheatLogs = [];
@@ -3195,8 +3152,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         clearInterval(state.examState.timerId);
         state.examState.timerId = null;
       }
-      playSecurityChime(false);
-      if (state.settings.autoFullscreen !== false) requestFullscreenSafe();
+      if (state.settings.autoFullscreen !== false) {
+        try { requestFullscreenSafe(); } catch (e) {}
+      }
       state.examState.timerId = setInterval(() => {
         if (!state.examState || state.examState.submitted) return;
         state.examState.secondsLeft--;
@@ -5584,32 +5542,6 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       const secs = String(es.secondsLeft % 60).padStart(2, '0');
       const mockExams = (state.portalData && state.portalData.mockExams) || [];
 
-      if (!es.started && es.briefingInProgress) {
-        return `
-          ${renderExamHeaderBar(es)}
-          <main class="w-full max-w-3xl mx-auto px-4 sm:px-6 py-10 flex-1 flex items-center justify-center">
-            <div class="w-full bg-white dark:bg-slate-900 rounded-3xl border-2 border-rose-500/80 p-6 sm:p-8 shadow-2xl text-center space-y-5">
-              <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-black uppercase tracking-wider">
-                <span class="w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping inline-block"></span>
-                ĐANG PHÁT THÔNG BÁO QUY CHẾ PHÒNG THI
-              </div>
-              <h2 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">Vui lòng nghe hết thông báo giám thị</h2>
-              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">
-                "Chú ý! Phòng thi trực tuyến TechMath Edu đã kích hoạt chế độ bảo mật toàn màn hình. Nghiêm cấm sử dụng điện thoại chụp hình đề thi, chụp màn hình, chuyển tab hoặc dùng AI giải hộ. Mọi hành vi vi phạm quy chế sẽ bị lập biên bản và tính 0 điểm ngay lập tức!"
-              </div>
-              <div class="flex flex-wrap items-center justify-center gap-3 text-xs font-extrabold">
-                <span class="px-3 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">Thời gian làm bài: ${mins}:${secs} (CHƯA BẮT ĐẦU TÍNH GIỜ)</span>
-                <span class="px-3 py-1.5 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300">Thí sinh: ${escapeHtml(es.studentName || '')} (${escapeHtml(es.studentClass || '')})</span>
-              </div>
-              <p class="text-xs text-slate-500 dark:text-slate-400">Ngay khi loa đọc xong thông báo, hệ thống sẽ tự động mở đề và bắt đầu tính thời gian làm bài.</p>
-              <div class="pt-1 flex flex-wrap items-center justify-center gap-2.5">
-                <button id="btnSkipBriefingStart" type="button" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow">Đã nghe rõ — Bắt đầu tính giờ ngay</button>
-              </div>
-            </div>
-          </main>
-        `;
-      }
-
       if (!es.started) {
         return `
           ${renderExamHeaderBar(es)}
@@ -5654,10 +5586,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                   <div class="text-rose-700 dark:text-rose-300 font-black text-xs sm:text-sm uppercase">
                     QUY CHẾ PHÒNG THI TRỰC TUYẾN &amp; CHỐNG GIAN LẬN AI
                   </div>
-                  <button id="btnTestProctorVoice" type="button" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm">Nghe loa thông báo quy chế</button>
+                  
                 </div>
                 <p class="text-xs font-semibold text-rose-900 dark:text-rose-200 leading-relaxed">
-                  <b>Khuyến cáo quan trọng:</b> Khi bấm <b>Bắt đầu làm bài</b>, hệ thống sẽ phát loa thông báo quy chế và bật chế độ giám sát chống rời tab, chống sao chép và chống chụp màn hình. <b>Nghiêm cấm dùng điện thoại chụp hình đề thi hay nhờ AI giải hộ — mọi hành vi vi phạm sẽ bị ghi nhận biên bản và tính 0 ĐIỂM NGAY LẬP TỨC!</b>
+                  <b>Khuyến cáo quan trọng:</b> Khi bấm <b>Bắt đầu làm bài</b>, hệ thống sẽ bật chế độ giám sát chống rời tab, chống sao chép và chống chụp màn hình. <b>Nghiêm cấm dùng điện thoại chụp hình đề thi hay nhờ AI giải hộ — mọi hành vi vi phạm sẽ bị ghi nhận biên bản và tính 0 ĐIỂM NGAY LẬP TỨC!</b>
                 </p>
               </div>
               <div class="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 space-y-3">
@@ -5835,7 +5767,6 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
             <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-0.5">
                   ${[['normal', 'A'], ['lg', 'A+'], ['xl', 'A++']].map(([fKey, fLbl]) => `<button type="button" data-exam-font="${fKey}" class="js-exam-font-btn px-2 py-1 rounded-lg text-[11px] font-extrabold ${(es.fontSize || 'normal') === fKey ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'}">${fLbl}</button>`).join('')}
                 </div>
-                <button id="btnReplayProctorVoice" type="button" class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 text-xs font-extrabold">Loa cảnh báo</button>
                 <button id="btnToggleLatexFont" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border ${state.settings.latexFontSync !== false ? 'bg-brand-700 text-white border-brand-700' : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">${state.settings.latexFontSync !== false ? 'Font đồng bộ LaTeX' : 'Font Sans hiện đại'}</button>
                 <button id="btnToggleOmrPanel" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border ${es.hideOmr ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">${es.hideOmr ? 'Hiện bảng OMR' : 'Mở rộng 100%'}</button>
                 <button id="btnToggleScratchpad" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${es.showScratchpad ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'}">Bảng nháp nhanh</button>
@@ -7637,11 +7568,9 @@ function renderAdminView() {
 
       const btnBack = document.getElementById('btnBackHub');
       if (btnBack) btnBack.addEventListener('click', () => {
-        clearTimeout(__tmeBriefingFallbackTimer);
-        try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
-        if (state.examState) {
-          if (state.examState.timerId) clearInterval(state.examState.timerId);
-          state.examState.briefingInProgress = false;
+        if (state.examState && state.examState.timerId) {
+          clearInterval(state.examState.timerId);
+          state.examState.timerId = null;
         }
         state.activeView = 'hub';
         renderApp();
@@ -7873,10 +7802,6 @@ function renderAdminView() {
         });
       });
 
-      const btnTestVoice = document.getElementById('btnTestProctorVoice');
-      if (btnTestVoice) btnTestVoice.addEventListener('click', () => speakProctorWarning());
-      const btnReplayVoice = document.getElementById('btnReplayProctorVoice');
-      if (btnReplayVoice) btnReplayVoice.addEventListener('click', () => speakProctorWarning());
       const btnTogLatexF = document.getElementById('btnToggleLatexFont');
       if (btnTogLatexF) btnTogLatexF.addEventListener('click', () => {
         state.settings.latexFontSync = (state.settings.latexFontSync === false) ? true : false;
@@ -8101,29 +8026,30 @@ function renderAdminView() {
 
       const btnStartEx = document.getElementById('btnStartTimedExam');
       if (btnStartEx) btnStartEx.addEventListener('click', () => {
-        const name = (document.getElementById('inpExamStudent').value || '').trim();
-        const cls = (document.getElementById('inpExamClass').value || '').trim();
-        const email = (document.getElementById('inpExamEmail')?.value || '').trim();
-        const honor = !!document.getElementById('chkExamHonor')?.checked;
-        if (!name) { showToast('Vui lòng nhập họ và tên thí sinh', 'warning'); return; }
-        if (!honor) { showToast('Vui lòng tích chọn Cam kết trung thực trước khi vào thi', 'warning'); return; }
+        const nameEl = document.getElementById('inpExamStudent');
+        const clsEl = document.getElementById('inpExamClass');
+        const emailEl = document.getElementById('inpExamEmail');
+        const honorEl = document.getElementById('chkExamHonor');
+        const name = (nameEl && nameEl.value ? nameEl.value : '').trim();
+        const cls = (clsEl && clsEl.value ? clsEl.value : '').trim();
+        const email = (emailEl && emailEl.value ? emailEl.value : '').trim();
+        const honor = !!(honorEl && honorEl.checked);
+        if (!name) {
+          showToast('Vui lòng nhập họ và tên thí sinh trước khi vào thi', 'warning');
+          if (nameEl) nameEl.focus();
+          return;
+        }
+        if (!honor) {
+          showToast('Vui lòng tích chọn Cam kết trung thực trước khi vào thi', 'warning');
+          if (honorEl) honorEl.focus();
+          return;
+        }
         state.examState.studentName = name;
         state.examState.studentClass = cls || '12A1';
         state.examState.studentEmail = email;
         state.examState.honorChecked = true;
-        state.examState.started = false;
-        state.examState.briefingInProgress = true;
-        state.examState.cheatLogs = [];
-        renderApp();
-        speakProctorWarning(null, () => {
-          if (state.activeView === 'exam' && state.examState && state.examState.briefingInProgress && !state.examState.started) {
-            beginActualExamNow();
-          }
-        });
+        beginActualExamNow();
       });
-
-      const btnSkipBrief = document.getElementById('btnSkipBriefingStart');
-      if (btnSkipBrief) btnSkipBrief.addEventListener('click', () => beginActualExamNow());
 
       const btnSubEx = document.getElementById('btnSubmitExam');
       if (btnSubEx) btnSubEx.addEventListener('click', () => submitExamNow(false));

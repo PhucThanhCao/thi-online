@@ -544,21 +544,41 @@
       }
     }
 
+    async function discoverActiveGeminiModels(apiKey) {
+      try {
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        if (!resp.ok) return [];
+        const data = await resp.json().catch(() => ({}));
+        const list = Array.isArray(data.models) ? data.models : [];
+        return list
+          .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+          .map(m => String(m.name || '').replace(/^models\//, ''))
+          .filter(n => /^gemini-/i.test(n) && !/embedding|tts|imagen|veo|audio|live|robotics/i.test(n))
+          .sort((a, b) => {
+            const rank = (x) => (/flash/i.test(x) ? 0 : /pro/i.test(x) ? 1 : 2);
+            if (rank(a) !== rank(b)) return rank(a) - rank(b);
+            return b.localeCompare(a, undefined, { numeric: true });
+          })
+          .slice(0, 4);
+      } catch (e) {
+        return [];
+      }
+    }
+
     async function callGeminiPdfPhase(apiKey, base64Pdf, promptText) {
-      const modelConfigs = [
-        { name: 'gemini-2.5-flash', maxOut: 65536 },
-        { name: 'gemini-2.5-flash-lite', maxOut: 32768 },
-        { name: 'gemini-2.0-flash', maxOut: 8192 }
-      ];
-      let lastErr = null;
-      for (const cfg of modelConfigs) {
+      const seedModels = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+      const discovered = await discoverActiveGeminiModels(apiKey);
+      const modelNames = Array.from(new Set([...seedModels, ...discovered]));
+      const errors = [];
+
+      for (const modelName of modelNames) {
         try {
-          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${cfg.name}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: 'application/pdf', data: base64Pdf } }] }],
-              generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: cfg.maxOut }
+              generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
             })
           });
           const data = await resp.json().catch(() => ({}));
@@ -568,23 +588,23 @@
               throw new Error('Gemini API Key không hợp lệ — vui lòng kiểm tra lại mã AIzaSy');
             }
             if ([400, 404, 429, 500, 502, 503, 504].includes(resp.status)) {
-              lastErr = new Error(`${cfg.name}: ${msg}`);
+              errors.push(`${modelName}: ${msg}`);
               continue;
             }
-            throw new Error(msg);
+            throw new Error(`${modelName}: ${msg}`);
           }
           const parts = data?.candidates?.[0]?.content?.parts || [];
           const rawJson = parts.map(p => p.text || '').join('').trim();
-          if (!rawJson) throw new Error(data?.error?.message || 'Không nhận được dữ liệu từ Gemini');
+          if (!rawJson) throw new Error(data?.error?.message || `${modelName}: Không nhận được dữ liệu`);
           return safeParseGeminiJson(rawJson);
         } catch (err) {
-          lastErr = err;
           if (/API_KEY_INVALID|API key not valid|không hợp lệ/i.test(err.message)) {
             throw err;
           }
+          errors.push(err.message);
         }
       }
-      throw lastErr || new Error('Không kết nối được Gemini API');
+      throw new Error(errors[0] || 'Không kết nối được Gemini API');
     }
 
     // =========================================================================

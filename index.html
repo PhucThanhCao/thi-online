@@ -2517,10 +2517,15 @@
       es.breakdown = bd;
       es.score = bd.total;
 
+      let correctCount = 0;
       const qCols = es.questions.map((q, i) => {
-        const ok = isQuestionCorrect(q, es.answers[i]);
+        const ok = !cheated && isQuestionCorrect(q, es.answers[i]);
+        if (ok) correctCount++;
         return `${formatQuestionStudentAnswer(q, es.answers[i])} (${ok ? 'Đ' : 'S'})`;
       });
+      const totalQuestions = es.questions.length;
+      const wrongCount = Math.max(0, totalQuestions - correctCount);
+      const rank = es.score >= 8 ? 'Giỏi' : es.score >= 6.5 ? 'Khá' : es.score >= 5 ? 'Trung bình' : 'Yếu';
 
       const record = {
         time: new Date().toLocaleString('vi-VN'),
@@ -2529,10 +2534,14 @@
         email: es.studentEmail || '',
         examCode: es.examCode || '',
         lesson: es.examTitle || 'Bài kiểm tra',
+        correctCount,
+        wrongCount,
+        totalQuestions,
         p1: bd.p1,
         p2: bd.p2,
         p3: bd.p3,
         score: es.score,
+        rank,
         status: cheated ? 'Vi phạm quy chế (0đ)' : 'Hoàn thành',
         qCols
       };
@@ -2635,48 +2644,278 @@
       showToast('Đã xuất Phiếu điểm PDF A4 đầy đủ chi tiết từng câu (Canvas 2D)!', 'success');
     }
 
+    function computeResultRank(score) {
+      const s = Number(score || 0);
+      if (s >= 8) return 'Giỏi';
+      if (s >= 6.5) return 'Khá';
+      if (s >= 5) return 'Trung bình';
+      return 'Yếu';
+    }
+
     async function exportResultsExcel3Sheets() {
       if (!window.ExcelJS) { showToast('Đang tải thư viện ExcelJS vui lòng thử lại', 'warning'); return; }
       const wb = new window.ExcelJS.Workbook();
-      const s1 = wb.addWorksheet('Tong_Hop_22_Cau');
+      wb.creator = 'TechMathEdu Portal 2027';
+      wb.created = new Date();
+
+      const thinBorder = {
+        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+      };
+      const medBorder = {
+        top: { style: 'medium', color: { argb: 'FF64748B' } },
+        left: { style: 'medium', color: { argb: 'FF64748B' } },
+        bottom: { style: 'medium', color: { argb: 'FF64748B' } },
+        right: { style: 'medium', color: { argb: 'FF64748B' } }
+      };
+      const styleRowCells = (row, fillArgb, fontOpts, alignH) => {
+        row.eachCell({ includeEmpty: true }, (cell) => {
+          if (fillArgb) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillArgb } };
+          if (fontOpts) cell.font = Object.assign({ name: 'Arial', size: 10 }, fontOpts);
+          cell.alignment = { vertical: 'middle', horizontal: alignH || 'center', wrapText: true };
+          cell.border = thinBorder;
+        });
+      };
+
       const qHeaders = [
         ...Array.from({ length: 12 }, (_, i) => `P1-C${i + 1}`),
         ...Array.from({ length: 4 }, (_, i) => `P2-C${i + 1}`),
         ...Array.from({ length: 6 }, (_, i) => `P3-C${i + 1}`)
       ];
-      s1.addRow(['Thời gian', 'Học sinh', 'Lớp', 'Gmail', 'Mã đề', 'Bài / Đề thi', 'Điểm P1', 'Điểm P2', 'Điểm P3', 'Tổng điểm', 'Trạng thái', ...qHeaders]);
-      state.results.forEach(r => {
+
+      // =====================================================================
+      // SHEET 1: BANG DIEM CHI TIET (DONG KHUNG + SO CAU DUNG SAI + 22 COT)
+      // =====================================================================
+      const s1 = wb.addWorksheet('Bang_Diem_Chi_Tiet', { views: [{ state: 'frozen', ySplit: 2, xSplit: 3 }] });
+      const s1Headers = [
+        'STT', 'Thời gian', 'Họ và tên', 'Lớp', 'Gmail', 'Mã đề', 'Bài / Đề thi',
+        'Số câu đúng', 'Số câu sai', 'Điểm P1', 'Điểm P2', 'Điểm P3', 'Tổng điểm', 'Xếp loại', 'Trạng thái',
+        ...qHeaders
+      ];
+      s1.mergeCells(1, 1, 1, s1Headers.length);
+      const t1Cell = s1.getCell(1, 1);
+      t1Cell.value = 'BẢNG ĐIỂM CHI TIẾT HỌC SINH — TECHMATHEDU PORTAL 2027 (www.techmathedu.com)';
+      t1Cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0C1638' } };
+      t1Cell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+      t1Cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      s1.getRow(1).height = 34;
+
+      const hRow1 = s1.addRow(s1Headers);
+      hRow1.height = 28;
+      styleRowCells(hRow1, 'FF1E3A8A', { bold: true, color: { argb: 'FFFFFFFF' } }, 'center');
+
+      state.results.forEach((r, idx) => {
         const cols = Array.isArray(r.qCols) ? r.qCols : [];
         const padded = Array.from({ length: 22 }, (_, i) => cols[i] || '');
-        s1.addRow([r.time, r.student, r.cls, r.email || '', r.examCode || '', r.lesson, r.p1 ?? '', r.p2 ?? '', r.p3 ?? '', r.score, r.status, ...padded]);
+        const okCnt = (typeof r.correctCount === 'number')
+          ? r.correctCount
+          : cols.filter(c => String(c).includes('(Đ)')).length;
+        const badCnt = (typeof r.wrongCount === 'number')
+          ? r.wrongCount
+          : Math.max(0, cols.length - okCnt);
+        const sc = Number(r.score || 0);
+        const rank = r.rank || computeResultRank(sc);
+
+        const row = s1.addRow([
+          idx + 1, r.time || '', r.student || '', r.cls || '', r.email || '', r.examCode || '', r.lesson || '',
+          okCnt, badCnt, Number(r.p1 || 0), Number(r.p2 || 0), Number(r.p3 || 0), sc, rank, r.status || '',
+          ...padded
+        ]);
+        row.height = 22;
+        styleRowCells(row, idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF', { color: { argb: 'FF0F172A' } }, 'center');
+        row.getCell(3).alignment = { vertical: 'middle', horizontal: 'left' };
+        row.getCell(5).alignment = { vertical: 'middle', horizontal: 'left' };
+        row.getCell(7).alignment = { vertical: 'middle', horizontal: 'left' };
+
+        [10, 11, 12, 13].forEach(cIdx => { row.getCell(cIdx).numFmt = '0.00'; });
+        row.getCell(8).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF047857' } };
+        row.getCell(9).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFBE123C' } };
+
+        const scoreCell = row.getCell(13);
+        scoreCell.font = { name: 'Arial', size: 10, bold: true, color: { argb: sc >= 5 ? 'FF065F46' : 'FF9F1239' } };
+        scoreCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: sc >= 5 ? 'FFECFDF5' : 'FFFFF1F2' } };
+
+        for (let i = 0; i < 22; i++) {
+          const c = row.getCell(16 + i);
+          const v = String(padded[i] || '');
+          if (v.includes('(Đ)')) {
+            c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+            c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF166534' } };
+          } else if (v.includes('(S)')) {
+            c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+            c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF991B1B' } };
+          }
+        }
       });
 
-      const s2 = wb.addWorksheet('Chi_Tiet_Kho_De_va_Bai_Hoc');
-      s2.addRow(['Phân loại', 'Khối / Tổ chức', 'Chương / Mã đề', 'Tên bài học / Đề thi', 'Số câu hỏi']);
+      const s1Widths = [6, 18, 22, 10, 24, 10, 28, 12, 12, 10, 10, 10, 12, 13, 18, ...Array(22).fill(11)];
+      s1Widths.forEach((w, i) => { s1.getColumn(i + 1).width = w; });
+
+      // =====================================================================
+      // SHEET 2: THONG KE & PHAN TICH DONG KHUNG (TONG QUAN + XEP LOAI + 22 CAU)
+      // =====================================================================
+      const s2 = wb.addWorksheet('Thong_Ke_Phan_Tich');
+      s2.mergeCells('A1:E1');
+      const t2Cell = s2.getCell('A1');
+      t2Cell.value = 'BÁO CÁO THỐNG KÊ & PHÂN TÍCH KẾT QUẢ THI — TECHMATHEDU 2027';
+      t2Cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0C1638' } };
+      t2Cell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+      t2Cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      s2.getRow(1).height = 34;
+
+      const total = state.results.length;
+      const scores = state.results.map(r => Number(r.score || 0));
+      const avg = total ? (scores.reduce((a, b) => a + b, 0) / total) : 0;
+      const avgP1 = total ? (state.results.reduce((a, r) => a + Number(r.p1 || 0), 0) / total) : 0;
+      const avgP2 = total ? (state.results.reduce((a, r) => a + Number(r.p2 || 0), 0) / total) : 0;
+      const avgP3 = total ? (state.results.reduce((a, r) => a + Number(r.p3 || 0), 0) / total) : 0;
+      const maxS = total ? Math.max(...scores) : 0;
+      const minS = total ? Math.min(...scores) : 0;
+      const passCnt = scores.filter(x => x >= 5).length;
+      const cheatCnt = state.results.filter(r => String(r.status || '').includes('Vi phạm')).length;
+      const gioi = scores.filter(x => x >= 8).length;
+      const kha = scores.filter(x => x >= 6.5 && x < 8).length;
+      const tb = scores.filter(x => x >= 5 && x < 6.5).length;
+      const yeu = scores.filter(x => x < 5).length;
+      const pctStr = (n) => total ? `${Math.round((n / total) * 100)}%` : '0%';
+
+      // Bang 1: Tong quan chung (A3:B12)
+      const b1Rows = [
+        ['1. CHỈ SỐ TỔNG QUAN CHUNG', 'Giá trị'],
+        ['Tổng số lượt nộp bài', total],
+        ['Điểm trung bình chung (thang 10)', Number(avg.toFixed(2))],
+        ['Điểm trung bình Phần I (tối đa 3,00)', Number(avgP1.toFixed(2))],
+        ['Điểm trung bình Phần II (tối đa 4,00)', Number(avgP2.toFixed(2))],
+        ['Điểm trung bình Phần III (tối đa 3,00)', Number(avgP3.toFixed(2))],
+        ['Điểm cao nhất', Number(maxS.toFixed(2))],
+        ['Điểm thấp nhất', Number(minS.toFixed(2))],
+        ['Tỷ lệ đạt từ 5,00 trở lên', `${pctStr(passCnt)} (${passCnt}/${total})`],
+        ['Số lượt vi phạm quy chế STRICT', cheatCnt]
+      ];
+      b1Rows.forEach((vals, idx) => {
+        const rNum = 3 + idx;
+        s2.getCell(rNum, 1).value = vals[0];
+        s2.getCell(rNum, 2).value = vals[1];
+        [1, 2].forEach(c => {
+          const cell = s2.getCell(rNum, c);
+          cell.border = idx === 0 ? medBorder : thinBorder;
+          if (idx === 0) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+            cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+          } else {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: idx % 2 === 0 ? 'FFF8FAFC' : 'FFFFFFFF' } };
+            cell.font = { name: 'Arial', size: 10, bold: c === 2, color: { argb: 'FF0F172A' } };
+            cell.alignment = { vertical: 'middle', horizontal: c === 1 ? 'left' : 'center' };
+            if (c === 2 && typeof vals[1] === 'number' && idx >= 2 && idx <= 7) cell.numFmt = '0.00';
+          }
+        });
+        s2.getRow(rNum).height = idx === 0 ? 26 : 21;
+      });
+
+      // Bang 2: Phan bo xep loai (D3:E7)
+      const b2Rows = [
+        ['2. PHÂN BỐ XẾP LOẠI', 'Số lượng (Tỷ lệ)'],
+        ['Giỏi (8,00 - 10,00)', `${gioi} (${pctStr(gioi)})`],
+        ['Khá (6,50 - 7,99)', `${kha} (${pctStr(kha)})`],
+        ['Trung bình (5,00 - 6,49)', `${tb} (${pctStr(tb)})`],
+        ['Yếu (< 5,00)', `${yeu} (${pctStr(yeu)})`]
+      ];
+      b2Rows.forEach((vals, idx) => {
+        const rNum = 3 + idx;
+        s2.getCell(rNum, 4).value = vals[0];
+        s2.getCell(rNum, 5).value = vals[1];
+        [4, 5].forEach(c => {
+          const cell = s2.getCell(rNum, c);
+          cell.border = idx === 0 ? medBorder : thinBorder;
+          if (idx === 0) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
+            cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+          } else {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: idx % 2 === 0 ? 'FFF0FDFA' : 'FFFFFFFF' } };
+            cell.font = { name: 'Arial', size: 10, bold: c === 5, color: { argb: 'FF0F172A' } };
+            cell.alignment = { vertical: 'middle', horizontal: c === 4 ? 'left' : 'center' };
+          }
+        });
+      });
+
+      // Bang 3: Phan tich do kho 22 cau (A14:E36)
+      const qCorrect = new Array(22).fill(0);
+      const qAttempt = new Array(22).fill(0);
+      state.results.forEach(r => {
+        const cols = Array.isArray(r.qCols) ? r.qCols : [];
+        for (let i = 0; i < 22; i++) {
+          const v = String(cols[i] || '');
+          if (v) {
+            qAttempt[i]++;
+            if (v.includes('(Đ)')) qCorrect[i]++;
+          }
+        }
+      });
+
+      const b3Header = s2.getRow(14);
+      ['Câu hỏi', 'Số HS làm đúng', 'Số HS làm sai', 'Tỷ lệ đúng (%)', 'Đánh giá mức độ'].forEach((h, i) => {
+        const cell = b3Header.getCell(i + 1);
+        cell.value = h;
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFB45309' } };
+        cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        cell.border = medBorder;
+      });
+      b3Header.height = 26;
+
+      for (let i = 0; i < 22; i++) {
+        const rNum = 15 + i;
+        const att = qAttempt[i];
+        const ok = qCorrect[i];
+        const bad = att - ok;
+        const pct = att > 0 ? Math.round((ok / att) * 100) : 0;
+        const note = att === 0 ? 'Chưa có lượt làm' : (pct >= 80 ? 'Làm tốt' : (pct >= 50 ? 'Trung bình' : 'Cần ôn tập lại'));
+        const rowVals = [qHeaders[i], ok, bad, `${pct}%`, note];
+        const isWarn = att > 0 && pct < 50;
+        const rObj = s2.getRow(rNum);
+        rObj.height = 21;
+        rowVals.forEach((val, cIdx) => {
+          const cell = rObj.getCell(cIdx + 1);
+          cell.value = val;
+          cell.border = thinBorder;
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: isWarn ? 'FFFFF1F2' : (i % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF') } };
+          cell.font = { name: 'Arial', size: 10, bold: cIdx === 0 || isWarn, color: { argb: isWarn ? 'FF9F1239' : 'FF0F172A' } };
+          cell.alignment = { vertical: 'middle', horizontal: cIdx === 4 ? 'left' : 'center' };
+        });
+      }
+      [34, 20, 16, 26, 22].forEach((w, i) => { s2.getColumn(i + 1).width = w; });
+
+      // =====================================================================
+      // SHEET 3: KHO DE & CHUONG TRINH (DONG KHUNG)
+      // =====================================================================
+      const s3 = wb.addWorksheet('Kho_De_va_Chuong_Trinh');
+      const h3 = s3.addRow(['Phân loại', 'Khối / Tổ chức', 'Chương / Mã đề', 'Tên bài học / Đề thi', 'Số câu hỏi']);
+      h3.height = 26;
+      styleRowCells(h3, 'FF0C1638', { bold: true, color: { argb: 'FFFFFFFF' } }, 'center');
       ((state.portalData && state.portalData.mockExams) || []).forEach(ex => {
         const cnt = (ex.part1 || []).length + (ex.part2 || []).length + (ex.part3 || []).length;
-        s2.addRow(['Đề thi thử 90 phút', ex.organization || '', `Mã ${ex.examCode}`, ex.title, cnt]);
+        const r = s3.addRow(['Đề thi thử 90 phút', ex.organization || '', `Mã ${ex.examCode}`, ex.title, cnt]);
+        styleRowCells(r, 'FFFFFBEB', { color: { argb: 'FF0F172A' } }, 'left');
+        r.getCell(5).alignment = { vertical: 'middle', horizontal: 'center' };
       });
-      getAllLessonsFlat().forEach(it => s2.addRow(['Bài học SGK', it.gradeLabel, it.chapterTitle, it.lesson.title, (it.lesson.practice || []).length]));
-
-      const s3 = wb.addWorksheet('Thong_Ke');
-      const scores = state.results.map(r => Number(r.score || 0));
-      const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2) : 0;
-      const maxS = scores.length ? Math.max(...scores).toFixed(2) : 0;
-      const passCnt = scores.filter(x => x >= 5).length;
-      s3.addRow(['Chỉ số thống kê', 'Giá trị']);
-      s3.addRow(['Tổng lượt nộp bài', state.results.length]);
-      s3.addRow(['Điểm trung bình', avg]);
-      s3.addRow(['Điểm cao nhất', maxS]);
-      s3.addRow(['Tỷ lệ đạt từ 5,00 trở lên', scores.length ? `${Math.round((passCnt / scores.length) * 100)}%` : '0%']);
+      getAllLessonsFlat().forEach((it, idx) => {
+        const r = s3.addRow(['Bài học SGK', it.gradeLabel, it.chapterTitle, it.lesson.title, (it.lesson.practice || []).length]);
+        styleRowCells(r, idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF', { color: { argb: 'FF0F172A' } }, 'left');
+        r.getCell(5).alignment = { vertical: 'middle', horizontal: 'center' };
+      });
+      [20, 28, 30, 38, 14].forEach((w, i) => { s3.getColumn(i + 1).width = w; });
 
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = 'Bang-Diem-TechMathEdu-2027.xlsx'; a.click();
+      a.href = url; a.download = 'Bang-Diem-Thong-Ke-TechMathEdu-2027.xlsx'; a.click();
       URL.revokeObjectURL(url);
-      showToast('Đã xuất file Excel 3 sheet (đủ 22 cột câu hỏi) thành công!', 'success');
+      showToast('Đã xuất Excel 3 sheet đóng khung đầy đủ (điểm thành phần, đúng/sai & phân tích 22 câu)!', 'success');
     }
 
     function renderExamHeaderBar(es) {
@@ -2990,49 +3229,103 @@
               ` : '<p class="text-xs text-slate-400">Bài học này chưa có câu hỏi nào</p>'}
             </div>
 
-            <!-- Responsive Scoreboard (Desktop Table + Mobile Card View < 768px) -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
-              <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-600"></i> Bảng điểm học sinh (${state.results.length})</h3>
-              ${state.results.length ? `
-                <!-- Desktop Table -->
-                <div class="hidden md:block overflow-x-auto">
-                  <table class="w-full text-xs text-left border-collapse">
-                    <thead>
-                      <tr class="border-b border-slate-200 dark:border-slate-700 text-slate-500">
-                        <th class="py-2 px-2">Học sinh</th>
-                        <th class="py-2 px-2">Lớp</th>
-                        <th class="py-2 px-2">Bài kiểm tra</th>
-                        <th class="py-2 px-2 text-right">Điểm</th>
-                        <th class="py-2 px-2 text-right">Trạng thái</th>
-                      </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-                      ${state.results.slice(0, 15).map(r => `
-                        <tr>
-                          <td class="py-2 px-2 font-bold">${escapeHtml(r.student)}</td>
-                          <td class="py-2 px-2">${escapeHtml(r.cls)}</td>
-                          <td class="py-2 px-2">${escapeHtml(r.lesson)}</td>
-                          <td class="py-2 px-2 text-right font-black text-emerald-600">${Number(r.score).toFixed(2)}</td>
-                          <td class="py-2 px-2 text-right text-slate-500">${escapeHtml(r.status)}</td>
-                        </tr>
-                      `).join('')}
-                    </tbody>
-                  </table>
-                </div>
-                <!-- Mobile Card View (< 768px) -->
-                <div class="md:hidden space-y-2">
-                  ${state.results.slice(0, 15).map(r => `
-                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
-                      <div class="min-w-0">
-                        <div class="font-extrabold truncate">${escapeHtml(r.student)} (${escapeHtml(r.cls)})</div>
-                        <div class="text-[11px] text-slate-500 truncate">${escapeHtml(r.lesson)}</div>
-                        <div class="text-[10px] text-slate-400">${escapeHtml(r.time)}</div>
-                      </div>
-                      <span class="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-black shrink-0">${Number(r.score).toFixed(2)}đ</span>
+            <!-- Responsive Scoreboard & Framed Analytics (Desktop Table + Mobile Card View < 768px) -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-600"></i> Thống kê &amp; Bảng điểm chi tiết (${state.results.length})</h3>
+                <span class="text-[11px] font-bold text-slate-400">Đóng khung đầy đủ khi xuất Excel 3 Sheet</span>
+              </div>
+              ${state.results.length ? (() => {
+                const tot = state.results.length;
+                const scArr = state.results.map(r => Number(r.score || 0));
+                const avgAll = (scArr.reduce((a, b) => a + b, 0) / tot).toFixed(2);
+                const avg1 = (state.results.reduce((a, r) => a + Number(r.p1 || 0), 0) / tot).toFixed(2);
+                const avg2 = (state.results.reduce((a, r) => a + Number(r.p2 || 0), 0) / tot).toFixed(2);
+                const avg3 = (state.results.reduce((a, r) => a + Number(r.p3 || 0), 0) / tot).toFixed(2);
+                const gCnt = scArr.filter(x => x >= 8).length;
+                const kCnt = scArr.filter(x => x >= 6.5 && x < 8).length;
+                const tCnt = scArr.filter(x => x >= 5 && x < 6.5).length;
+                const yCnt = scArr.filter(x => x < 5).length;
+                return `
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div class="p-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/30">
+                      <div class="text-[10px] font-bold text-slate-500">Điểm TB chung</div>
+                      <div class="text-lg font-black text-indigo-700 dark:text-indigo-300">${avgAll}</div>
                     </div>
-                  `).join('')}
-                </div>
-              ` : '<p class="text-xs text-slate-400 italic">Chưa có lượt nộp bài kiểm tra nào</p>'}
+                    <div class="p-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30">
+                      <div class="text-[10px] font-bold text-slate-500">TB Phần I / II / III</div>
+                      <div class="text-xs font-black text-emerald-700 dark:text-emerald-300 mt-1">${avg1} — ${avg2} — ${avg3}</div>
+                    </div>
+                    <div class="p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30">
+                      <div class="text-[10px] font-bold text-slate-500">Giỏi / Khá</div>
+                      <div class="text-sm font-black text-amber-700 dark:text-amber-300 mt-0.5">${gCnt} Giỏi — ${kCnt} Khá</div>
+                    </div>
+                    <div class="p-3 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/30">
+                      <div class="text-[10px] font-bold text-slate-500">TB / Yếu</div>
+                      <div class="text-sm font-black text-rose-700 dark:text-rose-300 mt-0.5">${tCnt} TB — ${yCnt} Yếu</div>
+                    </div>
+                  </div>
+                  <!-- Desktop Framed Table -->
+                  <div class="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                    <table class="w-full text-xs text-left border-collapse">
+                      <thead>
+                        <tr class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700">
+                          <th class="py-2 px-2.5 border-r border-slate-200 dark:border-slate-700">Học sinh</th>
+                          <th class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center">Lớp</th>
+                          <th class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center">Đúng / Sai</th>
+                          <th class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center">P1 — P2 — P3</th>
+                          <th class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-right">Tổng</th>
+                          <th class="py-2 px-2 text-center">Xếp loại</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+                        ${state.results.slice(0, 20).map(r => {
+                          const cols = Array.isArray(r.qCols) ? r.qCols : [];
+                          const okC = typeof r.correctCount === 'number' ? r.correctCount : cols.filter(c => String(c).includes('(Đ)')).length;
+                          const badC = typeof r.wrongCount === 'number' ? r.wrongCount : Math.max(0, cols.length - okC);
+                          const rk = r.rank || computeResultRank(r.score);
+                          return `
+                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                              <td class="py-2 px-2.5 border-r border-slate-200 dark:border-slate-700">
+                                <div class="font-bold">${escapeHtml(r.student)}</div>
+                                <div class="text-[10px] text-slate-400 truncate max-w-[180px]">${escapeHtml(r.lesson)}</div>
+                              </td>
+                              <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center font-semibold">${escapeHtml(r.cls)}</td>
+                              <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center font-bold">
+                                <span class="text-emerald-600">${okC}Đ</span> / <span class="text-rose-600">${badC}S</span>
+                              </td>
+                              <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center text-[11px] font-semibold">
+                                ${Number(r.p1 || 0).toFixed(2)} — ${Number(r.p2 || 0).toFixed(2)} — ${Number(r.p3 || 0).toFixed(2)}
+                              </td>
+                              <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-right font-black ${Number(r.score) >= 5 ? 'text-emerald-600' : 'text-rose-600'}">${Number(r.score).toFixed(2)}</td>
+                              <td class="py-2 px-2 text-center font-bold">${escapeHtml(rk)}</td>
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                  <!-- Mobile Card View (< 768px) -->
+                  <div class="md:hidden space-y-2">
+                    ${state.results.slice(0, 20).map(r => {
+                      const cols = Array.isArray(r.qCols) ? r.qCols : [];
+                      const okC = typeof r.correctCount === 'number' ? r.correctCount : cols.filter(c => String(c).includes('(Đ)')).length;
+                      const badC = typeof r.wrongCount === 'number' ? r.wrongCount : Math.max(0, cols.length - okC);
+                      const rk = r.rank || computeResultRank(r.score);
+                      return `
+                        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
+                          <div class="min-w-0">
+                            <div class="font-extrabold truncate">${escapeHtml(r.student)} (${escapeHtml(r.cls)}) — ${escapeHtml(rk)}</div>
+                            <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300">${okC} đúng / ${badC} sai — P1: ${Number(r.p1 || 0).toFixed(2)} — P2: ${Number(r.p2 || 0).toFixed(2)} — P3: ${Number(r.p3 || 0).toFixed(2)}</div>
+                            <div class="text-[10px] text-slate-400 truncate">${escapeHtml(r.lesson)}</div>
+                          </div>
+                          <span class="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-black shrink-0">${Number(r.score).toFixed(2)}đ</span>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                `;
+              })() : '<p class="text-xs text-slate-400 italic">Chưa có lượt nộp bài kiểm tra nào</p>'}
             </div>
           </div>
         </main>

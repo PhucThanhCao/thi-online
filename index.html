@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TOÁN HỌC THPT 2027 (v15) — TechMathEdu (www.techmathedu.com)</title>
+  <title>TOÁN HỌC THPT 2027 (v18) — TechMathEdu (www.techmathedu.com)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -110,10 +110,12 @@
       .no-scrollbar::-webkit-scrollbar { display: none; }
       .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     }
-    .math-table-wrap { overflow-x: auto; max-width: 100%; margin: 12px 0; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff; }
+    .math-table-wrap, .q-stem > div.overflow-x-auto { overflow-x: auto !important; -webkit-overflow-scrolling: touch; max-width: 100%; margin: 12px 0; border-radius: 10px; }
+    .math-table-wrap { border: 1px solid #cbd5e1; background: #ffffff; }
     .dark .math-table-wrap { border-color: #334155; background: #0f172a; }
-    .math-table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
-    .math-table th, .math-table td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: center; white-space: nowrap; }
+    .math-table, .q-stem table { border-collapse: collapse; width: max-content !important; min-width: 100%; font-size: 0.92em; }
+    .math-table th, .math-table td, .q-stem table th, .q-stem table td { padding: 8px 12px; text-align: center; white-space: nowrap !important; word-break: keep-all !important; }
+    .math-table th, .math-table td { border: 1px solid #cbd5e1; }
     .math-table thead th, .math-table tr:first-child th { background: #f1f5f9; font-weight: 700; color: #0f172a; }
     .dark .math-table th, .dark .math-table td { border-color: #334155; color: #e2e8f0; }
     .dark .math-table thead th, .dark .math-table tr:first-child th { background: #1e293b; color: #f8fafc; }
@@ -587,10 +589,16 @@
       if (key === STORAGE_KEYS.RESULTS && typeof saveToIdbStore === 'function') {
         saveToIdbStore('portal_state', 'RESULTS_BACKUP', Array.isArray(value) ? value : []).catch(() => {});
       }
+      if (key === STORAGE_KEYS.PORTAL_DATA && value && typeof value === 'object') {
+        value._savedAt = Date.now();
+        if (typeof saveToIdbStore === 'function') {
+          saveToIdbStore('portal_state', 'PORTAL_DATA_BACKUP', value).catch(() => {});
+        }
+      }
       try {
         localStorage.setItem(key, JSON.stringify(value));
       } catch (e) {
-        if (key === STORAGE_KEYS.PORTAL_DATA) {
+        if (key === STORAGE_KEYS.PORTAL_DATA && typeof saveToIdbStore === 'function') {
           saveToIdbStore('portal_state', 'PORTAL_DATA_BACKUP', value).then((ok) => {
             if (typeof showToast === 'function') {
               showToast(ok
@@ -5620,21 +5628,117 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       showToast('Đã xuất Ma trận Phụ lục I Công văn 7991 ra file LaTeX (.tex)!', 'success');
     }
 
+    function readImageFileForQuestion(file, onDone) {
+      if (!file || typeof onDone !== 'function') return;
+      const isSvg = (file.type === 'image/svg+xml') || /\.svg$/i.test(file.name || '');
+      const reader = new FileReader();
+      if (isSvg) {
+        reader.onload = () => {
+          const raw = String(reader.result || '').trim();
+          const m = raw.match(/<svg[\s\S]*<\/svg>/i);
+          if (!m) { showToast('Tệp SVG không hợp lệ', 'warning'); return; }
+          onDone(m[0]);
+        };
+        reader.readAsText(file, 'utf-8');
+        return;
+      }
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 1400;
+          const scale = img.naturalWidth > maxW ? (maxW / img.naturalWidth) : 1;
+          const cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          cv.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, cv.width, cv.height);
+          ctx.drawImage(img, 0, 0, cv.width, cv.height);
+          const pngOut = cv.toDataURL('image/png');
+          const out = pngOut.length > 480000 ? cv.toDataURL('image/jpeg', 0.9) : pngOut;
+          onDone(out);
+        };
+        img.onerror = () => {
+          if (dataUrl.startsWith('data:image')) onDone(dataUrl);
+          else showToast('Không đọc được tệp ảnh này', 'warning');
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function applyParsedQuestionsToTarget(targetObj, parsedItems, sourceLabel) {
+      if (!targetObj || !Array.isArray(parsedItems) || !parsedItems.length) return 0;
+      const cloned = parsedItems.map(it => JSON.parse(JSON.stringify(it)));
+      const p1 = [], p2 = [], p3 = [];
+      cloned.forEach(q => {
+        if (q.type === 'tf' || Number(q.part) === 2) {
+          q.type = 'tf'; q.part = 2;
+          q.stem = q.stem || q.question || '';
+          q.question = q.stem;
+          q.subItems = (q.subItems || []).slice(0, 4).map((s, si) => ({
+            key: s.key || ['a', 'b', 'c', 'd'][si],
+            text: s.text || '',
+            answer: !!s.answer
+          }));
+          q.partIdx = p2.length + 1;
+          p2.push(q);
+        } else if (q.type === 'short' || Number(q.part) === 3) {
+          q.type = 'short'; q.part = 3;
+          q.question = q.question || q.stem || '';
+          q.partIdx = p3.length + 1;
+          p3.push(q);
+        } else {
+          q.type = 'mcq'; q.part = 1;
+          q.question = q.question || q.stem || '';
+          q.options = q.options || { A: '', B: '', C: '', D: '' };
+          q.answer = String(q.answer || 'A').toUpperCase();
+          q.partIdx = p1.length + 1;
+          p1.push(q);
+        }
+        if (sourceLabel && !q.sourceLabel) q.sourceLabel = sourceLabel;
+      });
+      if (targetObj.isMock && targetObj.exam) {
+        targetObj.exam.part1 = p1;
+        targetObj.exam.part2 = p2;
+        targetObj.exam.part3 = p3;
+      } else if (targetObj.lesson) {
+        const all = [...p1, ...p2, ...p3];
+        targetObj.lesson.practice = all;
+        targetObj.lesson.examQuestions = JSON.parse(JSON.stringify(all));
+      }
+      ensureQuestionBankSynced();
+      safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+      return p1.length + p2.length + p3.length;
+    }
+
     function parseExTestTexToBankItems(texText) {
       const results = [];
-      const blocks = String(texText || '').match(/\\begin\{ex\}[\s\S]*?\\end\{ex\}/g) || [];
+      const src = String(texText || '').replace(/\r\n/g, '\n');
+
       const readBraceGroups = (str, startIdx, maxCount) => {
         const groups = [];
         let i = startIdx;
         while (i < str.length && groups.length < maxCount) {
           while (i < str.length && /\s/.test(str[i])) i++;
+          // Skip optional [...] argument (e.g. \choiceTF[t], \shortans[oly]{...}, \immini[thm]{...})
+          if (groups.length === 0 && str[i] === '[') {
+            let bDepth = 0;
+            while (i < str.length) {
+              if (str[i] === '[' && str[i - 1] !== '\\') bDepth++;
+              else if (str[i] === ']' && str[i - 1] !== '\\') { bDepth--; i++; if (bDepth === 0) break; continue; }
+              i++;
+            }
+            while (i < str.length && /\s/.test(str[i])) i++;
+          }
           if (str[i] !== '{') break;
           let depth = 0, start = i + 1;
           while (i < str.length) {
             if (str[i] === '{' && str[i - 1] !== '\\') depth++;
             else if (str[i] === '}' && str[i - 1] !== '\\') {
               depth--;
-              if (depth === 0) { groups.push(str.slice(start, i).trim()); i++; break; }
+              if (depth === 0) { groups.push({ text: str.slice(start, i).trim(), end: i + 1 }); i++; break; }
             }
             i++;
           }
@@ -5642,34 +5746,73 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         return groups;
       };
 
+      const unwrapImminiAndExtractTikz = (rawStr) => {
+        let s = String(rawStr || '');
+        let tikzCode = '';
+        const tikzM = s.match(/\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}/);
+        if (tikzM) tikzCode = tikzM[0].trim();
+        // Unwrap \immini[...]{content}{figure} -> keep content cleanly
+        let safety = 0;
+        while (s.includes('\\immini') && safety++ < 6) {
+          const pos = s.indexOf('\\immini');
+          const grps = readBraceGroups(s, pos + 7, 2);
+          if (grps.length >= 2) {
+            const figPart = grps[1].text;
+            if (!tikzCode) {
+              const tm = figPart.match(/\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}/);
+              if (tm) tikzCode = tm[0].trim();
+            }
+            s = s.slice(0, pos) + grps[0].text + s.slice(grps[1].end);
+          } else {
+            break;
+          }
+        }
+        s = s.replace(/\\begin\{center\}\s*\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}\s*\\end\{center\}/g, '')
+             .replace(/\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}/g, '')
+             .replace(/\\includegraphics(?:\[[^\]]*\])?\{[^}]*\}/g, '')
+             .trim();
+        return { text: s, tikzCode };
+      };
+
+      const blocks = src.match(/\\begin\{(?:ex|bt|cau)\}[\s\S]*?\\end\{(?:ex|bt|cau)\}/g) || [];
       blocks.forEach((blk, idx) => {
-        const inner = blk.replace(/^\\begin\{ex\}/, '').replace(/\\end\{ex\}$/, '').trim();
+        const inner = blk.replace(/^\\begin\{(?:ex|bt|cau)\}/, '').replace(/\\end\{(?:ex|bt|cau)\}$/, '').trim();
         const idMatch = inner.match(/%\s*(\[[012][DHX][1-6][NHV][1-5]-[1-3]\])/i);
         const rawId = idMatch ? idMatch[1].toUpperCase() : '';
-        let body = inner.replace(/%\s*\[[^\]]+\]/, '').trim();
+        let body = inner
+          .replace(/%\s*\[[^\]]+\]/, '')
+          .replace(/(^|[^\\])%[^\n]*/g, '$1')
+          .trim();
 
         let solution = '';
         const lgIdx = body.indexOf('\\loigiai');
         if (lgIdx !== -1) {
           const lgGroups = readBraceGroups(body, lgIdx + 8, 1);
-          if (lgGroups.length) solution = lgGroups[0];
+          if (lgGroups.length) solution = lgGroups[0].text;
           body = body.slice(0, lgIdx).trim();
         }
 
+        const unwrapped = unwrapImminiAndExtractTikz(body);
+        body = unwrapped.text;
+        const tikzCode = unwrapped.tikzCode;
+
         let item = null;
-        if (body.includes('\\choiceTF')) {
-          const ci = body.indexOf('\\choiceTF');
+        const tfMatch = body.match(/\\choiceTF(?:t)?\b/);
+        if (tfMatch) {
+          const ci = tfMatch.index;
           const stem = body.slice(0, ci).trim();
-          const grps = readBraceGroups(body, ci + 9, 4);
-          const subItems = grps.map(g => ({
+          const grps = readBraceGroups(body, ci + tfMatch[0].length, 4).map(g => g.text);
+          const subKeys = ['a', 'b', 'c', 'd'];
+          const subItems = grps.map((g, si) => ({
+            key: subKeys[si] || String.fromCharCode(97 + si),
             answer: /\\True\b/.test(g),
             text: g.replace(/\\True\b\s*/g, '').trim()
           }));
-          if (stem && subItems.length) item = { type: 'tf', part: 2, stem, question: stem, subItems, solution };
+          if (stem && subItems.length) item = { type: 'tf', part: 2, stem, question: stem, subItems, solution, tikzCode };
         } else if (body.includes('\\choice')) {
           const ci = body.indexOf('\\choice');
           const stem = body.slice(0, ci).trim();
-          const grps = readBraceGroups(body, ci + 7, 4);
+          const grps = readBraceGroups(body, ci + 7, 4).map(g => g.text);
           const lets = ['A', 'B', 'C', 'D'];
           const options = {};
           let answer = 'A';
@@ -5678,12 +5821,12 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
             if (/\\True\b/.test(g)) answer = k;
             options[k] = g.replace(/\\True\b\s*/g, '').trim();
           });
-          if (stem) item = { type: 'mcq', part: 1, question: stem, options, answer, solution };
+          if (stem) item = { type: 'mcq', part: 1, question: stem, options, answer, solution, tikzCode };
         } else if (body.includes('\\shortans')) {
           const ci = body.indexOf('\\shortans');
           const stem = body.slice(0, ci).trim();
-          const grps = readBraceGroups(body, ci + 9, 1);
-          if (stem) item = { type: 'short', part: 3, question: stem, answer: grps[0] || '', solution };
+          const grps = readBraceGroups(body, ci + 9, 1).map(g => g.text);
+          if (stem) item = { type: 'short', part: 3, question: stem, answer: (grps[0] || '').replace(/^\$|\$$/g, '').trim(), solution, tikzCode };
         }
         if (item) {
           if (rawId) item.exId = rawId;
@@ -5699,10 +5842,39 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
             subj: parsed ? parsed.subj : meta.subj,
             level: parsed ? parsed.level : meta.level,
             topic: meta.topic,
-            sourceLabel: 'Nhập từ file .tex (ex_test)'
+            sourceLabel: 'Nhập từ file LaTeX (.tex)'
           }));
         }
       });
+
+      // Fallback parser for plain LaTeX files using "Câu 1." / "\textbf{Câu 1.}" when no \begin{ex} blocks exist
+      if (!results.length) {
+        const cleaned = src.replace(/^[\s\S]*?\\begin\{document\}/, '').replace(/\\end\{document\}[\s\S]*$/, '');
+        const parts = cleaned.split(/(?=(?:\\textbf\{)?\s*Câu\s+\d+\s*[.:])/i).map(s => s.trim()).filter(Boolean);
+        parts.forEach((chunk, idx) => {
+          if (!/^(?:\\textbf\{)?\s*Câu\s+\d+\s*[.:]/i.test(chunk)) return;
+          const stripped = chunk.replace(/^(?:\\textbf\{)?\s*Câu\s+\d+\s*[.:]\s*\}?\s*/i, '').trim();
+          const unwrapped = unwrapImminiAndExtractTikz(stripped);
+          const body = unwrapped.text;
+          const mOpts = body.match(/([\s\S]*?)(?:^|\s)(?:\\textbf\{)?A[.)]\}?\s+([\s\S]*?)(?:^|\s)(?:\\textbf\{)?B[.)]\}?\s+([\s\S]*?)(?:^|\s)(?:\\textbf\{)?C[.)]\}?\s+([\s\S]*?)(?:^|\s)(?:\\textbf\{)?D[.)]\}?\s+([\s\S]*)$/);
+          if (mOpts && mOpts[1].trim()) {
+            const stem = mOpts[1].trim();
+            const item = {
+              type: 'mcq', part: 1, question: stem,
+              options: { A: mOpts[2].trim(), B: mOpts[3].trim(), C: mOpts[4].trim(), D: mOpts[5].trim() },
+              answer: 'A', solution: '', tikzCode: unwrapped.tikzCode
+            };
+            const meta = inferExStyMetadata(item, '12');
+            const stemClean = stripHtmlAndTex(stem).replace(/\s+/g, ' ').trim();
+            results.push(Object.assign(item, {
+              bankId: 'bk_tex_plain_' + Date.now() + '_' + idx,
+              fingerprint: 'mcq:' + stemClean.slice(0, 90).toLowerCase(),
+              exId: meta.exId, grade: meta.grade, subj: meta.subj, level: meta.level, topic: meta.topic,
+              sourceLabel: 'Nhập từ file LaTeX (.tex)'
+            }));
+          }
+        });
+      }
       return results;
     }
 
@@ -6159,62 +6331,79 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       ctx.fillText(legendText, 620, 1676);
       ctx.textAlign = 'left';
 
+      const jpgDataUrl = cv.toDataURL('image/jpeg', 0.94);
       const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-      pdf.addImage(cv.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, 210, 297);
-      const safeName = (es.studentName || 'ThiSinh').replace(/[^a-zA-Z0-9_\u00C0-\u024F\u1E00-\u1EFF]+/g, '_');
+      pdf.addImage(jpgDataUrl, 'JPEG', 0, 0, 210, 297);
+      const safeName = (es.studentName || 'ThiSinh').replace(/[^a-zA-Z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'ThiSinh';
       const fileName = `Phieu-To-OMR-Ma${es.examCode || '2008'}-${safeName}.pdf`;
+      const jpgFileName = `Phieu-To-OMR-Ma${es.examCode || '2008'}-${safeName}.jpg`;
       const pdfBlob = pdf.output('blob');
+      const blobUrl = URL.createObjectURL(pdfBlob);
       const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      const isMobile = isIOS || /Android/i.test(navigator.userAgent);
-      const triggerFallbackModal = (blobUrl) => {
+      const isMobile = isIOS || /Android|Mobile|Zalo|FBAN|FBAV/i.test(navigator.userAgent) || window.innerWidth <= 768;
+      const pdfFile = (typeof File !== 'undefined') ? new File([pdfBlob], fileName, { type: 'application/pdf' }) : null;
+      const canNativeShare = !!(pdfFile && navigator.share && (!navigator.canShare || navigator.canShare({ files: [pdfFile] })));
+
+      const openMobilePdfModal = () => {
         const oldM = document.getElementById('tmePdfDownloadModal');
         if (oldM) oldM.remove();
         const modal = document.createElement('div');
         modal.id = 'tmePdfDownloadModal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);padding:1rem;';
-        modal.innerHTML = `<div class="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-5 shadow-2xl text-center space-y-3">
-          <div class="text-sm font-black text-slate-900 dark:text-white">Phiếu Tô OMR PDF đã sẵn sàng</div>
-          <div class="text-xs text-slate-500 dark:text-slate-400">Nếu điện thoại chưa tự lưu tệp, hãy bấm nút bên dưới để mở và lưu về máy.</div>
+        modal.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.75);backdrop-filter:blur(4px);padding:0.75rem;overflow-y:auto;';
+        modal.innerHTML = `<div class="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 sm:p-5 shadow-2xl text-center space-y-3 my-auto">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-sm font-black text-slate-900 dark:text-white text-left">Phiếu Tô OMR PDF A4 đã sẵn sàng</div>
+            <button id="btnClosePdfModal" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold">Đóng</button>
+          </div>
           <div class="flex flex-col gap-2">
-            <a href="${blobUrl}" download="${escapeHtml(fileName)}" target="_blank" rel="noopener" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">Mở / Lưu PDF (${escapeHtml(fileName)})</a>
-            <button id="btnClosePdfModal" type="button" class="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold">Đóng</button>
+            ${canNativeShare ? `<button id="btnSharePdfNow" type="button" class="w-full py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Chia sẻ / Lưu tệp PDF về máy</button>` : ''}
+            <a id="lnkDownloadPdfDirect" href="${blobUrl}" download="${escapeHtml(fileName)}" class="w-full py-2.5 px-3 rounded-xl ${canNativeShare ? 'bg-sky-600 hover:bg-sky-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white text-xs font-extrabold block">Tải trực tiếp tệp PDF (.pdf)</a>
+            <div class="grid grid-cols-2 gap-2">
+              <a href="${blobUrl}" target="_blank" rel="noopener" class="py-2 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-100 text-xs font-bold block">Mở xem PDF</a>
+              <a href="${jpgDataUrl}" download="${escapeHtml(jpgFileName)}" class="py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold block">Tải ảnh OMR (.jpg)</a>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">Nếu mở trong Zalo / trình duyệt chặn tải tệp, hãy <b>chạm giữ vào ảnh phiếu bên dưới → Lưu vào Ảnh</b>.</div>
+          <div class="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white">
+            <img src="${jpgDataUrl}" alt="Phiếu tô OMR A4" class="w-full h-auto block" />
           </div>
         </div>`;
         document.body.appendChild(modal);
+        modal.querySelector('#btnSharePdfNow')?.addEventListener('click', async () => {
+          try {
+            await navigator.share({ files: [pdfFile], title: fileName });
+            showToast('Đã mở menu chia sẻ / lưu PDF!', 'success');
+          } catch (err) {
+            if (err && err.name !== 'AbortError') {
+              const dl = modal.querySelector('#lnkDownloadPdfDirect');
+              if (dl) dl.click();
+            }
+          }
+        });
         modal.querySelector('#btnClosePdfModal')?.addEventListener('click', () => {
           modal.remove();
           setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
         });
       };
+
+      if (isMobile) {
+        openMobilePdfModal();
+        showToast('Phiếu Tô OMR PDF đã sẵn sàng — chọn Lưu PDF hoặc giữ ảnh!', 'success');
+        return;
+      }
+
       try {
-        const pdfFile = (typeof File !== 'undefined') ? new File([pdfBlob], fileName, { type: 'application/pdf' }) : null;
-        if (isMobile && pdfFile && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-          navigator.share({ files: [pdfFile], title: fileName }).then(() => {
-            showToast('Đã mở menu chia sẻ / lưu PDF!', 'success');
-          }).catch(() => {
-            const url = URL.createObjectURL(pdfBlob);
-            triggerFallbackModal(url);
-          });
-          return;
-        }
-        const url = URL.createObjectURL(pdfBlob);
         const a = document.createElement('a');
-        a.href = url;
+        a.href = blobUrl;
         a.download = fileName;
         a.rel = 'noopener';
         a.style.display = 'none';
         document.body.appendChild(a);
         a.click();
-        setTimeout(() => a.remove(), 300);
-        if (isMobile || isIOS) {
-          triggerFallbackModal(url);
-        } else {
-          setTimeout(() => URL.revokeObjectURL(url), 10000);
-        }
+        setTimeout(() => { a.remove(); URL.revokeObjectURL(blobUrl); }, 10000);
         showToast('Đã xuất Phiếu Tô OMR PDF A4!', 'success');
       } catch (e) {
-        pdf.save(fileName);
-        showToast('Đã xuất Phiếu Tô OMR PDF A4!', 'success');
+        openMobilePdfModal();
       }
     }
 
@@ -7015,7 +7204,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           </td>
           <td class="px-2 py-2 text-slate-800 dark:text-slate-200">
             <div class="line-clamp-2">${escapeHtml(stripHtmlAndTex(b.question || b.stem || '').slice(0, 160))}</div>
-            ${iss.dup ? '<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[9px] font-extrabold">Trùng nội dung</span>' : ''}
+            <div class="flex flex-wrap items-center gap-1 mt-0.5">
+              ${b.image ? '<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[9px] font-extrabold">Có hình</span>' : ''}
+              ${iss.dup ? '<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[9px] font-extrabold">Trùng nội dung</span>' : ''}
+            </div>
           </td>
           <td class="px-2 py-2 text-right whitespace-nowrap">
             <button type="button" data-bank-id="${escapeHtml(b.bankId)}" class="js-bank-preview-btn px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 font-bold text-[11px] mr-1">Xem</button>
@@ -7107,7 +7299,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           bankId: '', part: 1, type: 'mcq', grade: '12', subj: 'D', level: 'N',
           topic: allTopics[0] || 'Ứng dụng đạo hàm & Khảo sát hàm số',
           exId: '[2D1N1-1]', question: '', options: { A: '', B: '', C: '', D: '' }, answer: 'A',
-          subItems: [{ text: '', answer: true }, { text: '', answer: false }, { text: '', answer: true }, { text: '', answer: false }],
+          subItems: [{ key: 'a', text: '', answer: true }, { key: 'b', text: '', answer: false }, { key: 'c', text: '', answer: true }, { key: 'd', text: '', answer: false }],
           solution: '', tikzCode: ''
         };
         const isEdit = !!ed.bankId;
@@ -7142,6 +7334,19 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div><label class="block text-[10px] font-bold text-slate-500 mb-1">Lời giải chi tiết (tùy chọn)</label><textarea id="edBankSol" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">${escapeHtml(ed.solution || '')}</textarea></div>
                 <div><label class="block text-[10px] font-bold text-slate-500 mb-1">Mã hình vẽ TikZ (tùy chọn)</label><textarea id="edBankTikz" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono">${escapeHtml(ed.tikzCode || '')}</textarea></div>
+              </div>
+              <div class="p-3 rounded-xl border border-dashed border-sky-300 dark:border-sky-700 bg-sky-50/40 dark:bg-sky-950/20 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-[11px] font-extrabold text-sky-800 dark:text-sky-200">Hình minh họa trực tiếp cho câu hỏi này</span>
+                  <div class="flex items-center gap-1.5">
+                    <label class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-extrabold cursor-pointer">
+                      ${ed.image ? 'Đổi hình từ máy' : 'Tải hình từ máy'}
+                      <input id="edBankImgFile" type="file" accept="image/*,.svg" class="hidden" />
+                    </label>
+                    ${ed.image ? '<button id="btnClearBankEdImg" type="button" class="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 text-[11px] font-bold">Xóa hình</button>' : ''}
+                  </div>
+                </div>
+                ${ed.image ? `<div class="max-w-md mx-auto">${renderFigureBlock(ed.image, 'Hình câu hỏi Ngân hàng')}</div>` : '<div class="text-[11px] text-slate-500 dark:text-slate-400">Chưa có hình — chọn ảnh PNG, JPG, WebP hoặc SVG để chèn trực tiếp vào câu hỏi này.</div>'}
               </div>
               <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700"><div class="text-[10px] font-bold text-slate-500 uppercase mb-1">Xem trước KaTeX</div><div id="bankEditorPreview" class="text-xs leading-relaxed">${formatQuestionStemHtml(ed.question || ed.stem || 'Nhập đề bài để xem trước...')}</div></div>
               <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
@@ -7749,7 +7954,7 @@ function renderAdminView() {
             <div class="w-full max-w-none mx-auto px-3 sm:px-6 lg:px-8 py-2 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2">
               <nav class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 xl:pb-0">
                 ${[
-                  ['studio', 'Nạp PDF'],
+                  ['studio', 'Nạp PDF / LaTeX'],
                   ['scores', `Điểm số (${state.results.length})`],
                   ['settings', 'Cấu hình'],
                   ['bank', `Ngân hàng (${ensureQuestionBankSynced().length})`],
@@ -8098,6 +8303,29 @@ function renderAdminView() {
                 <div id="pdfConvertStatus" class="hidden px-2.5 py-2 rounded-lg bg-white/90 dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"></div>
               </div>
 
+              <!-- Nạp trực tiếp file LaTeX (.tex) -->
+              <div class="p-3 rounded-xl border border-dashed border-teal-300 dark:border-teal-700 bg-teal-50/45 dark:bg-teal-950/20 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-[11px] font-extrabold text-teal-800 dark:text-teal-200">Hoặc nạp trực tiếp file LaTeX (.tex)</div>
+                  <span class="text-[10px] font-bold text-teal-600 dark:text-teal-400">Hỗ trợ ex_test &amp; Câu 1..N</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold cursor-pointer shadow-sm transition shrink-0">
+                    <i data-lucide="file-code-2" class="w-3.5 h-3.5"></i> Đưa file LaTeX (.tex)
+                    <input id="inpStudioTexFile" type="file" accept=".tex,.txt" class="hidden" />
+                  </label>
+                  <div id="studioTexStatus" class="flex-1 min-w-[140px] text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">
+                    ${state.pendingTexBundle ? `${escapeHtml(state.pendingTexBundle.fileName)} (${state.pendingTexBundle.items.length} câu)` : 'Chưa chọn tệp .tex'}
+                  </div>
+                </div>
+                ${state.pendingTexBundle && state.pendingTexBundle.items.length ? `
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                    <button id="btnApplyTexToTarget" type="button" class="py-2 px-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-extrabold transition">Nạp vào đề đang chọn</button>
+                    <button id="btnCreateMockFromTex" type="button" class="py-2 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold transition">+ Tạo Đề Thi Thử mới</button>
+                  </div>
+                ` : ''}
+              </div>
+
               <!-- Bước 2: Chọn đích lưu & 1 chạm Tách đề -->
               <div class="space-y-2">
                 <div class="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">Bước 2: Chọn đề đích &amp; chạy AI tách đề</div>
@@ -8190,27 +8418,34 @@ function renderAdminView() {
                 </div>
               </div>
               ${state.adminFigureBoardMode ? `
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[540px] overflow-y-auto pr-1">
-                  ${qs.map((q, i) => {
-                    const hasKw = /hình\s*vẽ|đồ\s*thị|bảng\s*biến\s*thiên|hình\s*bên|hình\s*dưới|bảng\s*sau|biểu\s*đồ|sơ\s*đồ/i.test(q.question || q.stem || '');
-                    if (!q.image && !hasKw) return '';
-                    return `
-                      <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col justify-between gap-2">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[560px] overflow-y-auto pr-1">
+                  ${qs.map((q, i) => `
+                      <div class="p-3 rounded-xl border ${q.image ? 'border-emerald-200 dark:border-emerald-800/70' : 'border-slate-200 dark:border-slate-700'} bg-slate-50/70 dark:bg-slate-800/40 flex flex-col justify-between gap-2">
                         <div>
                           <div class="flex items-center justify-between gap-1 mb-1">
-                            <span class="text-[11px] font-black text-indigo-600 dark:text-indigo-400">${formatQuestionPdfLabel(q, i)}</span>
-                            <button type="button" data-pick-q="${i}" class="js-board-pick-q px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">Chọn sửa</button>
+                            <span class="text-[11px] font-black text-indigo-600 dark:text-indigo-400">${formatQuestionPdfLabel(q, i)}${q.image ? ' — Có hình' : ''}</span>
+                            <div class="flex items-center gap-1">
+                              <label class="px-2 py-0.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-bold cursor-pointer">
+                                ${q.image ? 'Đổi hình' : 'Tải hình'}
+                                <input type="file" accept="image/*,.svg" data-qidx="${i}" class="js-board-upload-img hidden" />
+                              </label>
+                              ${q.image ? `<button type="button" data-qidx="${i}" class="js-board-clear-img px-1.5 py-0.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 text-[10px] font-bold">Xóa</button>` : ''}
+                              <button type="button" data-pick-q="${i}" class="js-board-pick-q px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">Sửa</button>
+                            </div>
                           </div>
                           <div class="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">${stripHtmlAndTex(q.question || q.stem || '')}</div>
                         </div>
-                        <div>${q.image ? renderFigureBlock(q.image, formatQuestionPdfLabel(q, i)) : '<div class="p-4 rounded-lg border border-dashed border-amber-300 text-center text-[11px] text-amber-600 font-bold">Chưa có hình — bấm Chọn sửa</div>'}</div>
+                        <div>${q.image ? renderFigureBlock(q.image, formatQuestionPdfLabel(q, i)) : '<div class="p-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-center text-[11px] text-slate-400 font-semibold">Chưa có hình — bấm Tải hình để chèn trực tiếp</div>'}</div>
                       </div>
-                    `;
-                  }).join('') || '<p class="text-xs text-slate-400 col-span-2 text-center py-6">Chưa có câu nào chứa hình vẽ</p>'}
+                    `).join('') || '<p class="text-xs text-slate-400 col-span-2 text-center py-6">Đề này chưa có câu hỏi nào</p>'}
                 </div>
               ` : (curQ ? `
                 <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-sm">${formatQuestionStemHtml(curQ.question || curQ.stem || '', !!curQ.image)}</div>
                 <div class="flex flex-wrap items-center gap-1.5">
+                  <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold cursor-pointer shadow-sm transition">
+                    <i data-lucide="image-plus" class="w-3.5 h-3.5"></i> ${curQ.image ? 'Đổi hình từ máy' : 'Tải hình cho câu này'}
+                    <input id="inpUploadQuestionImg" type="file" accept="image/*,.svg" class="hidden" />
+                  </label>
                   <button id="btnAutoCropHD" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">Cắt hình 300 DPI</button>
                   <button id="btnVectorizeSVG" type="button" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold">Vẽ TikZ/SVG (AI)</button>
                   <button id="btnManualCropHD" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">Cắt tay</button>
@@ -8219,7 +8454,7 @@ function renderAdminView() {
                   <button id="btnNormalizeTablesLatex" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-bold">Chuẩn hóa bảng</button>
                   ${curQ.image ? `<button id="btnClearFigAdmin" type="button" class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 border border-rose-200 dark:border-rose-800 text-xs font-bold">Xóa hình</button>` : ''}
                 </div>
-                <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Mẹo nhanh: Chụp màn hình hình vẽ bất kỳ rồi nhấn <b>Ctrl + V</b> (hoặc <b>Cmd + V</b>) để dán thẳng vào ${formatQuestionPdfLabel(curQ, qIdx)}</div>
+                <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Hỗ trợ tải trực tiếp PNG / JPG / WebP / SVG hoặc chụp màn hình rồi nhấn <b>Ctrl + V</b> để dán vào ${formatQuestionPdfLabel(curQ, qIdx)}</div>
                 ${(curQ.imageRaster && curQ.imageSvg) ? `
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-1.5">
@@ -9541,7 +9776,7 @@ function renderAdminView() {
               state.bankEditorDraft = JSON.parse(JSON.stringify(found));
               if (!state.bankEditorDraft.options) state.bankEditorDraft.options = { A: '', B: '', C: '', D: '' };
               if (!Array.isArray(state.bankEditorDraft.subItems) || state.bankEditorDraft.subItems.length < 4) {
-                state.bankEditorDraft.subItems = [{ text: '', answer: true }, { text: '', answer: false }, { text: '', answer: true }, { text: '', answer: false }];
+                state.bankEditorDraft.subItems = [{ key: 'a', text: '', answer: true }, { key: 'b', text: '', answer: false }, { key: 'c', text: '', answer: true }, { key: 'd', text: '', answer: false }];
               }
               state.bankEditorOpen = true;
               renderApp();
@@ -9957,7 +10192,7 @@ function renderAdminView() {
             bankId: '', part: 1, type: 'mcq', grade: '12', subj: 'D', level: 'N',
             topic: 'Ứng dụng đạo hàm & Khảo sát hàm số', exId: '[2D1N1-1]',
             question: '', options: { A: '', B: '', C: '', D: '' }, answer: 'A',
-            subItems: [{ text: '', answer: true }, { text: '', answer: false }, { text: '', answer: true }, { text: '', answer: false }],
+            subItems: [{ key: 'a', text: '', answer: true }, { key: 'b', text: '', answer: false }, { key: 'c', text: '', answer: true }, { key: 'd', text: '', answer: false }],
             solution: ''
           };
           state.bankEditorOpen = true;
@@ -9971,7 +10206,7 @@ function renderAdminView() {
             state.bankEditorDraft = JSON.parse(JSON.stringify(found));
             if (!state.bankEditorDraft.options) state.bankEditorDraft.options = { A: '', B: '', C: '', D: '' };
             if (!Array.isArray(state.bankEditorDraft.subItems) || state.bankEditorDraft.subItems.length < 4) {
-              state.bankEditorDraft.subItems = [{ text: '', answer: true }, { text: '', answer: false }, { text: '', answer: true }, { text: '', answer: false }];
+              state.bankEditorDraft.subItems = [{ key: 'a', text: '', answer: true }, { key: 'b', text: '', answer: false }, { key: 'c', text: '', answer: true }, { key: 'd', text: '', answer: false }];
             }
             state.bankEditorOpen = true;
             renderApp();
@@ -10031,6 +10266,20 @@ function renderAdminView() {
           const edTikz = document.getElementById('edBankTikz');
           if (edTikz) edTikz.addEventListener('input', e => { state.bankEditorDraft.tikzCode = e.target.value; });
 
+          document.getElementById('edBankImgFile')?.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file || !state.bankEditorDraft) return;
+            readImageFileForQuestion(file, (imgVal) => {
+              state.bankEditorDraft.image = imgVal;
+              showToast('Đã tải hình vào câu hỏi!', 'success');
+              renderApp();
+            });
+          });
+          document.getElementById('btnClearBankEdImg')?.addEventListener('click', () => {
+            if (!state.bankEditorDraft) return;
+            state.bankEditorDraft.image = '';
+            renderApp();
+          });
           const btnSaveEd = document.getElementById('btnSaveBankEditor');
           if (btnSaveEd) btnSaveEd.addEventListener('click', () => {
             const d = state.bankEditorDraft;
@@ -11834,6 +12083,103 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
         renderApp();
       });
 
+      // Direct image upload for the currently selected question
+      document.getElementById('inpUploadQuestionImg')?.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file || !target || !curQ) return;
+        readImageFileForQuestion(file, (imgVal) => {
+          setAdminTargetQuestionImage(target, qIdx, imgVal);
+          safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+          showToast(`Đã chèn hình trực tiếp vào ${formatQuestionPdfLabel(curQ, qIdx)}!`, 'success');
+          renderApp();
+        });
+      });
+
+      // Direct image upload & clear on every question card in Grid Board mode
+      document.querySelectorAll('.js-board-upload-img').forEach(inp => {
+        inp.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          const idx = Number(inp.dataset.qidx);
+          if (!file || !target || Number.isNaN(idx)) return;
+          readImageFileForQuestion(file, (imgVal) => {
+            setAdminTargetQuestionImage(target, idx, imgVal);
+            safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+            showToast(`Đã chèn hình trực tiếp vào câu #${idx + 1}!`, 'success');
+            renderApp();
+          });
+        });
+      });
+      document.querySelectorAll('.js-board-clear-img').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.qidx);
+          if (!target || Number.isNaN(idx)) return;
+          setAdminTargetQuestionImage(target, idx, '');
+          safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
+          showToast(`Đã xóa hình của câu #${idx + 1}`, 'info');
+          renderApp();
+        });
+      });
+
+      // Direct LaTeX (.tex) file upload in Studio
+      document.getElementById('inpStudioTexFile')?.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const items = parseExTestTexToBankItems(String(reader.result || ''));
+          if (!items.length) {
+            showToast('Không tìm thấy câu hỏi hợp lệ (\begin{ex}...\end{ex} hoặc Câu 1.) trong tệp .tex', 'warning');
+            return;
+          }
+          state.pendingTexBundle = { fileName: file.name, items };
+          const c1 = items.filter(x => x.part === 1).length;
+          const c2 = items.filter(x => x.part === 2).length;
+          const c3 = items.filter(x => x.part === 3).length;
+          showToast(`Đã đọc ${items.length} câu từ "${file.name}" (P.I: ${c1}, P.II: ${c2}, P.III: ${c3})! Chọn nơi nạp bên dưới.`, 'success');
+          renderApp();
+        };
+        reader.readAsText(file, 'utf-8');
+      });
+
+      document.getElementById('btnApplyTexToTarget')?.addEventListener('click', () => {
+        const bundle = state.pendingTexBundle;
+        if (!bundle || !bundle.items.length) { showToast('Hãy chọn tệp LaTeX (.tex) trước', 'warning'); return; }
+        if (!target) { showToast('Chưa chọn đề đích để nạp', 'warning'); return; }
+        const n = applyParsedQuestionsToTarget(target, bundle.items, `LaTeX: ${bundle.fileName}`);
+        state.adminSelectedQIdx = 0;
+        showToast(`Đã nạp ${n} câu hỏi từ "${bundle.fileName}" vào mục đang chọn! Bạn có thể tải hình trực tiếp cho từng câu bên phải.`, 'success');
+        renderApp();
+      });
+
+      document.getElementById('btnCreateMockFromTex')?.addEventListener('click', () => {
+        const bundle = state.pendingTexBundle;
+        if (!bundle || !bundle.items.length) { showToast('Hãy chọn tệp LaTeX (.tex) trước', 'warning'); return; }
+        const customTitle = (document.getElementById('inpNewLessonTitle')?.value || '').trim();
+        const customBadge = (document.getElementById('inpNewBadge')?.value || '').trim();
+        const customOrg = (document.getElementById('inpNewChapterTitle')?.value || '').trim();
+        const title = customTitle || bundle.fileName.replace(/\.(tex|txt)$/i, '');
+        const code = (customBadge.replace(/[^a-zA-Z0-9_-]/g, '')) || ('TEX' + String(Date.now()).slice(-3));
+        const newMock = {
+          title,
+          organization: customOrg || 'TechMathEdu — Nạp từ LaTeX (.tex)',
+          year: 'Năm học 2026 - 2027',
+          examCode: code,
+          durationMinutes: 90,
+          isOpen: true,
+          part1: [],
+          part2: [],
+          part3: []
+        };
+        if (!Array.isArray(state.portalData.mockExams)) state.portalData.mockExams = [];
+        state.portalData.mockExams.push(newMock);
+        const newTarget = { isMock: true, key: `mock:${code}`, exam: newMock };
+        const n = applyParsedQuestionsToTarget(newTarget, bundle.items, `LaTeX: ${bundle.fileName}`);
+        state.adminSelectedTargetKey = newTarget.key;
+        state.adminSelectedQIdx = 0;
+        showToast(`Đã tạo Đề Thi Thử "${title}" (${n} câu) từ LaTeX! Bấm "Tải hình" bên phải để chèn hình cho từng câu.`, 'success');
+        renderApp();
+      });
+
       // Bind Ctrl+V / Cmd+V clipboard image paste into currently selected question
       if (!window.__tmePasteBound) {
         window.__tmePasteBound = true;
@@ -12170,7 +12516,14 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
       const bootEl = document.getElementById('tmePortalBootstrap');
       let hasBoot = false;
       try { hasBoot = !!(JSON.parse(bootEl ? bootEl.textContent : '{}').portalData); } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
-      if (!hasBoot && !localStorage.getItem(STORAGE_KEYS.PORTAL_DATA) && idbBackup && idbBackup.grades) {
+      let lsPortalRaw = null;
+      try { lsPortalRaw = localStorage.getItem(STORAGE_KEYS.PORTAL_DATA); } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
+      let lsSavedAt = 0;
+      if (lsPortalRaw) {
+        try { lsSavedAt = Number(JSON.parse(lsPortalRaw)._savedAt || 0); } catch (_) { lsSavedAt = 0; }
+      }
+      const idbSavedAt = Number((idbBackup && idbBackup._savedAt) || 0);
+      if (!hasBoot && idbBackup && idbBackup.grades && (!lsPortalRaw || idbSavedAt > lsSavedAt)) {
         state.portalData = ensureMockExamsSeed(idbBackup);
       }
       renderApp();

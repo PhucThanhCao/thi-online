@@ -2320,12 +2320,12 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       `;
     }
 
-    document.getElementById('btnLbZoom1').addEventListener('click', () => applyLightboxZoom(1));
-    document.getElementById('btnLbZoom15').addEventListener('click', () => applyLightboxZoom(1.5));
-    document.getElementById('btnLbZoom2').addEventListener('click', () => applyLightboxZoom(2));
-    document.getElementById('btnLbZoomOut').addEventListener('click', () => applyLightboxZoom(lbState.zoom - 0.25));
-    document.getElementById('btnLbZoomIn').addEventListener('click', () => applyLightboxZoom(lbState.zoom + 0.25));
-    document.getElementById('btnLbClose').addEventListener('click', closeLightbox);
+    document.getElementById('btnLbZoom1')?.addEventListener('click', () => applyLightboxZoom(1));
+    document.getElementById('btnLbZoom15')?.addEventListener('click', () => applyLightboxZoom(1.5));
+    document.getElementById('btnLbZoom2')?.addEventListener('click', () => applyLightboxZoom(2));
+    document.getElementById('btnLbZoomOut')?.addEventListener('click', () => applyLightboxZoom(lbState.zoom - 0.25));
+    document.getElementById('btnLbZoomIn')?.addEventListener('click', () => applyLightboxZoom(lbState.zoom + 0.25));
+    document.getElementById('btnLbClose')?.addEventListener('click', closeLightbox);
 
     const lbViewport = document.getElementById('lightboxViewport');
     if (lbViewport) {
@@ -2377,7 +2377,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       setTimeout(() => inp.focus(), 60);
     }
 
-    document.getElementById('btnPinCancel').addEventListener('click', () => {
+    document.getElementById('btnPinCancel')?.addEventListener('click', () => {
       const m = document.getElementById('adminPinModal');
       m.classList.add('hidden');
       m.classList.remove('flex');
@@ -2457,7 +2457,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       safeSet(STORAGE_KEYS.SETTINGS, state.settings);
     }
 
-    document.getElementById('btnPinSubmit').addEventListener('click', () => {
+    document.getElementById('btnPinSubmit')?.addEventListener('click', () => {
       const val = document.getElementById('inpAdminPin').value.trim();
       if (!val) { showToast('Vui lòng nhập mật khẩu truy cập', 'warning'); return; }
       const enteredHash = hashPasscode(val);
@@ -2487,7 +2487,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       renderApp();
     });
 
-    document.getElementById('inpAdminPin').addEventListener('keydown', (e) => {
+    document.getElementById('inpAdminPin')?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') document.getElementById('btnPinSubmit').click();
     });
 
@@ -2510,10 +2510,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
     function getExamVisibilityFlags(es) {
       const mode = state.settings.resultDisplayMode || 'SCORE_AND_ANSWER';
-      if (!es || !es.submitted) return { showScore: false, showAnswer: false, mode };
+      if (!es || !es.submitted) return { showScore: false, showAnswer: false, showSolution: false, mode };
       return {
-        showScore: mode === 'SCORE_AND_ANSWER' || mode === 'SCORE_ONLY',
+        showScore: mode !== 'HIDE_ALL',
         showAnswer: mode === 'SCORE_AND_ANSWER' || mode === 'ANSWER_ONLY',
+        showSolution: mode === 'SCORE_AND_ANSWER',
         mode
       };
     }
@@ -3152,7 +3153,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           ws.addRow(['KHUNG MA TRẬN ĐỀ KIỂM TRA ĐỊNH KỲ MÔN TOÁN THPT — CÔNG VĂN 7991/BGDĐT-GDTrH']);
           ws.mergeCells('A1:P1');
           ws.addRow(['TT', 'Chủ đề / Chương', 'Nội dung / Đơn vị kiến thức', 'Mức độ đánh giá (TNKQ)', '', '', '', '', '', '', '', '', 'Tổng', '', '', 'Tỉ lệ % điểm']);
-          ws.addRow(['', '', '', `Nhiều lựa chọn (P1 - ${w.p1}đ)`, '', '', `Đúng - Sai (P2 - ${sm.p2Unit.toFixed(2)}đ)`, '', '', `Trả lời ngắn (P3 - ${w.p3}đ)`, '', '', 'Biết', 'Hiểu', 'VD', '']);
+          ws.addRow(['', '', '', `Nhiều lựa chọn (P1 - ${fmtVnNum(w.p1, 2)}đ)`, '', '', `Đúng - Sai (P2 - ${fmtVnNum(sm.p2Unit, 2)}đ)`, '', '', `Trả lời ngắn (P3 - ${fmtVnNum(w.p3, 2)}đ)`, '', '', 'Biết', 'Hiểu', 'VD', '']);
           ws.addRow(['', '', '', 'Biết', 'Hiểu', 'VD', 'Biết', 'Hiểu', 'VD', 'Biết', 'Hiểu', 'VD', '', '', '', '']);
           ws.mergeCells('A2:A4'); ws.mergeCells('B2:B4'); ws.mergeCells('C2:C4'); ws.mergeCells('P2:P4');
           ws.mergeCells('D2:L2'); ws.mergeCells('M2:O2');
@@ -3162,7 +3163,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
             const chap = r.chapter || inferChapterFromTopic(r.topic);
             const rN = (r.p1N||0)+(r.p2N||0)+(r.p3N||0), rH = (r.p1H||0)+(r.p2H||0)+(r.p3H||0), rV = (r.p1V||0)+(r.p2V||0)+(r.p3V||0);
             const rPts = ((r.p1N||0)+(r.p1H||0)+(r.p1V||0))*w.p1 + ((r.p2N||0)+(r.p2H||0)+(r.p2V||0))*sm.p2Unit + ((r.p3N||0)+(r.p3H||0)+(r.p3V||0))*w.p3;
-            const rPct = sm.totPts > 0 ? ((rPts / sm.totPts) * 100).toFixed(1) + '%' : '0.0%';
+            const rPct = sm.totPts > 0 ? fmtVnNum((rPts / sm.totPts) * 100, 1) + '%' : '0,0%';
             ws.addRow([idx+1, chap, r.topic, r.p1N||0, r.p1H||0, r.p1V||0, r.p2N||0, r.p2H||0, r.p2V||0, r.p3N||0, r.p3H||0, r.p3V||0, rN, rH, rV, rPct]);
           });
           const rTotQ = ws.addRow(['Tổng số câu / lệnh hỏi', '', '', sm.totP1N, sm.totP1H, sm.totP1V, sm.totP2N, sm.totP2H, sm.totP2V, sm.totP3N, sm.totP3H, sm.totP3V, sm.cntN, sm.cntH, sm.cntV, sm.sumAllQ]);
@@ -3170,6 +3171,20 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           const rTotP = ws.addRow(['Tổng số điểm', '', '', Number(sm.p1Pts.toFixed(2)), '', '', Number(sm.p2Pts.toFixed(2)), '', '', Number(sm.p3Pts.toFixed(2)), '', '', Number(sm.ptsN.toFixed(2)), Number(sm.ptsH.toFixed(2)), Number(sm.ptsV.toFixed(2)), Number(sm.totPts.toFixed(2))]);
           ws.mergeCells(`A${rTotP.number}:C${rTotP.number}`); ws.mergeCells(`D${rTotP.number}:F${rTotP.number}`); ws.mergeCells(`G${rTotP.number}:I${rTotP.number}`); ws.mergeCells(`J${rTotP.number}:L${rTotP.number}`);
           const rTotPct = ws.addRow(['Tỉ lệ %', '', '', sm.pctP1 + '%', '', '', sm.pctP2 + '%', '', '', sm.pctP3 + '%', '', '', sm.pctPtsN + '%', sm.pctPtsH + '%', sm.pctPtsV + '%', '100%']);
+          const mThin = { style: 'thin', color: { argb: 'FFCBD5E1' } };
+          const mMed = { style: 'medium', color: { argb: 'FF334155' } };
+          for (let rr = 1; rr <= ws.rowCount; rr++) {
+            for (let cc = 1; cc <= 16; cc++) {
+              const cell = ws.getCell(rr, cc);
+              cell.alignment = Object.assign({ vertical: 'middle', horizontal: cc <= 3 && rr > 4 && rr < ws.rowCount - 2 ? 'left' : 'center', wrapText: true }, cell.alignment || {});
+              cell.border = {
+                top: rr === 1 || rr === 2 ? mMed : mThin,
+                bottom: rr === ws.rowCount || rr === 4 ? mMed : mThin,
+                left: cc === 1 ? mMed : mThin,
+                right: cc === 16 ? mMed : mThin
+              };
+            }
+          }
           ws.mergeCells(`A${rTotPct.number}:C${rTotPct.number}`); ws.mergeCells(`D${rTotPct.number}:F${rTotPct.number}`); ws.mergeCells(`G${rTotPct.number}:I${rTotPct.number}`); ws.mergeCells(`J${rTotPct.number}:L${rTotPct.number}`);
           ws.columns = [{width:5},{width:26},{width:30},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:7},{width:12}];
 
@@ -3333,7 +3348,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       const completedCount = Object.values(state.progress.completedLessons || {}).filter(Boolean).length;
       const totalLessons = ['12', '11', '10'].reduce((a, k) => a + countLessonsInGrade(k), 0);
       const pct = totalLessons ? Math.round((completedCount / totalLessons) * 100) : 0;
-      const avgScore = state.progress.scoreCount ? (state.progress.totalScoreSum / state.progress.scoreCount).toFixed(2) : '—';
+      const avgScore = state.progress.scoreCount ? fmtVnNum(state.progress.totalScoreSum / state.progress.scoreCount, 2) : '—';
 
       return `
         <header class="bg-gradient-to-r from-sapphire-950 via-sapphire-800 to-brand-700 text-white shadow-lg">
@@ -3612,7 +3627,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         <main class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4 flex-1">
           ${(Array.isArray(state.results) && state.results.length > 0) ? (() => {
             const dispMode = (state.settings && state.settings.resultDisplayMode) || 'SCORE_AND_ANSWER';
-            const canSeeScore = dispMode === 'SCORE_AND_ANSWER' || dispMode === 'SCORE_ONLY';
+            const canSeeScore = dispMode !== 'HIDE_ALL';
             return `
               <div class="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/60 p-4 shadow-sm space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -4154,10 +4169,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 }).join('')}
               </div>
               <input type="hidden" data-qidx="${idx}" data-mode="${mode}" value="${escapeHtml(String(ans || '').slice(0, 4))}" class="js-input-short" />
-              <div class="flex items-center gap-2">
-                <span class="js-omr4-readout text-xs font-extrabold text-slate-600 dark:text-slate-300">${String(ans || '').trim() ? `Đã tô: <b class="text-brand-700 dark:text-sky-300">${escapeHtml(String(ans || '').slice(0, 4))}</b> (${String(ans || '').slice(0, 4).length}/4 ô)` : 'Tối đa 4 ô (0–9, dấu -, dấu ,)'}</span>
-                <button type="button" data-qidx="${idx}" data-mode="${mode}" class="js-clear-short px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-rose-100 hover:text-rose-700 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold transition" title="Xóa 4 ô">Xóa 4 ô</button>
-              </div>
+              ${!(isExam && showResult) ? `<button type="button" data-qidx="${idx}" data-mode="${mode}" class="js-clear-short px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 hover:text-rose-700 text-slate-600 dark:text-slate-300 text-[11px] font-bold border border-slate-200 dark:border-slate-700 transition" title="Xóa 4 ô">Xóa</button>` : ''}
             </div>
             ${!isExam ? `<button type="button" data-qidx="${idx}" class="js-check-practice-q px-3.5 py-2.5 rounded-xl bg-blue-700 text-white text-xs font-bold">Kiểm tra</button>` : ''}
           </div>
@@ -4173,12 +4185,16 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
             ${showResult ? `<span class="text-xs font-extrabold ${isQuestionCorrect(q, ans) ? 'text-emerald-600' : 'text-rose-600'}">${isQuestionCorrect(q, ans) ? 'Chính xác' : 'Cần xem lại'}</span>` : ''}
           </div>
           ${bodyHtml}
-          ${showResult && q.solution ? `
-            <div class="mt-3 p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs sm:text-sm leading-relaxed">
-              <b class="text-emerald-700 dark:text-emerald-300">Lời giải: </b>${q.solution}
-              ${q.type === 'short' ? `<div class="mt-1 font-extrabold text-indigo-700 dark:text-indigo-300">Đáp số chuẩn: ${escapeHtml(q.answer)}</div>` : ''}
-            </div>
-          ` : ''}
+          ${showResult ? (() => {
+            const allowSol = !isExam || ((state.settings && state.settings.resultDisplayMode) || 'SCORE_AND_ANSWER') === 'SCORE_AND_ANSWER';
+            if (allowSol && q.solution) {
+              return `<div class="mt-3 p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs sm:text-sm leading-relaxed"><b class="text-emerald-700 dark:text-emerald-300">Lời giải: </b>${q.solution}${q.type === 'short' ? `<div class="mt-1 font-extrabold text-indigo-700 dark:text-indigo-300">Đáp số chuẩn: ${escapeHtml(q.answer)}</div>` : ''}</div>`;
+            }
+            if (q.type === 'short') {
+              return `<div class="mt-2.5 px-3 py-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 text-xs font-extrabold text-indigo-700 dark:text-indigo-300">Đáp số chuẩn: ${escapeHtml(q.answer)}</div>`;
+            }
+            return '';
+          })() : ''}
         </div>
       `;
     }
@@ -4387,7 +4403,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       if (cheated) {
         teacherComment = 'Bài thi bị dừng do vi phạm quy chế rời khỏi phòng thi. Em cần làm lại nghiêm túc ở chế độ Toàn màn hình để hệ thống đánh giá đúng năng lực thật.';
       } else if (wrongDetails.length === 0) {
-        teacherComment = `Xuất sắc! Em đạt trọn vẹn ${Number(score).toFixed(2)} điểm và làm đúng 100% tất cả các chuyên đề trong đề. Hãy duy trì phong độ và thử sức thêm các đề vận dụng cao.`;
+        teacherComment = `Xuất sắc! Em đạt trọn vẹn ${fmtVnNum(Number(score || 0), 2)} điểm và làm đúng 100% tất cả các chuyên đề trong đề. Hãy duy trì phong độ và thử sức thêm các đề vận dụng cao.`;
       } else {
         const strongPart = strongTopics.length ? `Em nắm rất chắc phần ${strongTopics.slice(0, 2).map(t => t.topic).join(', ')}. ` : '';
         const weakPart = weakTopics.length
@@ -4641,10 +4657,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const data = await resp.json();
         if (!data || !Array.isArray(data.results)) throw new Error('Apps Script chưa có hàm doGet(e) trả về JSON results');
-        const seen = new Set(state.results.map(r => `${r.time}|${r.student}|${r.examCode}|${Number(r.score || 0).toFixed(2)}`));
+        const seen = new Set(state.results.map(r => buildResultDedupKey(r)));
         let added = 0;
         data.results.forEach(r => {
-          const key = `${r.time}|${r.student}|${r.examCode}|${Number(r.score || 0).toFixed(2)}`;
+          const key = buildResultDedupKey(r);
           if (!seen.has(key)) {
             seen.add(key);
             state.results.push(r);
@@ -5192,9 +5208,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               <th rowspan="3" style="width:6%">Tỉ lệ % điểm</th>
             </tr>
             <tr>
-              <th colspan="3">Nhiều lựa chọn<br>(Phần I — ${w.p1}đ)</th>
-              <th colspan="3">Đúng – Sai<br>(Phần II — ${p2Unit.toFixed(2)}đ)</th>
-              <th colspan="3">Trả lời ngắn<br>(Phần III — ${w.p3}đ)</th>
+              <th colspan="3">Nhiều lựa chọn<br>(Phần I — ${fmtVnNum(w.p1, 2)}đ)</th>
+              <th colspan="3">Đúng – Sai<br>(Phần II — ${fmtVnNum(p2Unit, 2)}đ)</th>
+              <th colspan="3">Trả lời ngắn<br>(Phần III — ${fmtVnNum(w.p3, 2)}đ)</th>
             </tr>
             <tr>
               <th>Biết</th><th>Hiểu</th><th>VD</th>
@@ -5215,11 +5231,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
             </tr>
             <tr>
               <td colspan="3"><b>Tổng số điểm</b></td>
-              <td colspan="3"><b>${p1Pts.toFixed(2)}</b></td>
-              <td colspan="3"><b>${p2Pts.toFixed(2)}</b></td>
-              <td colspan="3"><b>${p3Pts.toFixed(2)}</b></td>
-              <td><b>${summary.ptsN.toFixed(2)}</b></td><td><b>${summary.ptsH.toFixed(2)}</b></td><td><b>${summary.ptsV.toFixed(2)}</b></td>
-              <td><b>${summary.totPts.toFixed(2)}</b></td>
+              <td colspan="3"><b>${fmtVnNum(p1Pts, 2)}</b></td>
+              <td colspan="3"><b>${fmtVnNum(p2Pts, 2)}</b></td>
+              <td colspan="3"><b>${fmtVnNum(p3Pts, 2)}</b></td>
+              <td><b>${fmtVnNum(summary.ptsN, 2)}</b></td><td><b>${fmtVnNum(summary.ptsH, 2)}</b></td><td><b>${fmtVnNum(summary.ptsV, 2)}</b></td>
+              <td><b>${fmtVnNum(summary.totPts, 2)}</b></td>
             </tr>
             <tr>
               <td colspan="3"><b>Tỉ lệ %</b></td>
@@ -5285,7 +5301,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           <tbody>
             ${bodyRows}
             <tr>
-              <td colspan="4"><b>TỔNG CỘNG (${summary.sumAllQ} câu/lệnh hỏi — ${summary.totPts.toFixed(2)} điểm — Biết ${summary.pctPtsN}% / Hiểu ${summary.pctPtsH}% / VD ${summary.pctPtsV}%)</b></td>
+              <td colspan="4"><b>TỔNG CỘNG (${summary.sumAllQ} câu/lệnh hỏi — ${fmtVnNum(summary.totPts, 2)} điểm — Biết ${summary.pctPtsN}% / Hiểu ${summary.pctPtsH}% / VD ${summary.pctPtsV}%)</b></td>
               <td><b>${summary.totP1N}</b></td><td><b>${summary.totP1H}</b></td><td><b>${summary.totP1V}</b></td>
               <td><b>${summary.totP2N}</b></td><td><b>${summary.totP2H}</b></td><td><b>${summary.totP2V}</b></td>
               <td><b>${summary.totP3N}</b></td><td><b>${summary.totP3H}</b></td><td><b>${summary.totP3V}</b></td>
@@ -5332,7 +5348,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         lines.push(`${idx+1} & ${escTex(chap)} & ${escTex(r.topic)} & ${r.p1N||0} & ${r.p1H||0} & ${r.p1V||0} & ${r.p2N||0} & ${r.p2H||0} & ${r.p2V||0} & ${r.p3N||0} & ${r.p3H||0} & ${r.p3V||0} & ${rN} & ${rH} & ${rV} & ${rPct}\\% \\\\ \\hline`);
       });
       lines.push(`\\multicolumn{3}{|c|}{\\textbf{Tổng số câu / lệnh hỏi}} & \\textbf{${summary.totP1N}} & \\textbf{${summary.totP1H}} & \\textbf{${summary.totP1V}} & \\textbf{${summary.totP2N}} & \\textbf{${summary.totP2H}} & \\textbf{${summary.totP2V}} & \\textbf{${summary.totP3N}} & \\textbf{${summary.totP3H}} & \\textbf{${summary.totP3V}} & \\textbf{${summary.cntN}} & \\textbf{${summary.cntH}} & \\textbf{${summary.cntV}} & \\textbf{${summary.sumAllQ}} \\\\ \\hline`);
-      lines.push(`\\multicolumn{3}{|c|}{\\textbf{Tổng số điểm}} & \\multicolumn{3}{c|}{\\textbf{${p1Pts.toFixed(2)}}} & \\multicolumn{3}{c|}{\\textbf{${p2Pts.toFixed(2)}}} & \\multicolumn{3}{c|}{\\textbf{${p3Pts.toFixed(2)}}} & \\textbf{${summary.ptsN.toFixed(2)}} & \\textbf{${summary.ptsH.toFixed(2)}} & \\textbf{${summary.ptsV.toFixed(2)}} & \\textbf{${summary.totPts.toFixed(2)}} \\\\ \\hline`);
+      lines.push(`\\multicolumn{3}{|c|}{\\textbf{Tổng số điểm}} & \\multicolumn{3}{c|}{\\textbf{${fmtVnNum(p1Pts, 2)}}} & \\multicolumn{3}{c|}{\\textbf{${fmtVnNum(p2Pts, 2)}}} & \\multicolumn{3}{c|}{\\textbf{${fmtVnNum(p3Pts, 2)}}} & \\textbf{${fmtVnNum(summary.ptsN, 2)}} & \\textbf{${fmtVnNum(summary.ptsH, 2)}} & \\textbf{${fmtVnNum(summary.ptsV, 2)}} & \\textbf{${fmtVnNum(summary.totPts, 2)}} \\\\ \\hline`);
       lines.push(`\\multicolumn{3}{|c|}{\\textbf{Tỉ lệ \\%}} & \\multicolumn{3}{c|}{\\textbf{${pctP1}\\%}} & \\multicolumn{3}{c|}{\\textbf{${pctP2}\\%}} & \\multicolumn{3}{c|}{\\textbf{${pctP3}\\%}} & \\textbf{${summary.pctPtsN}\\%} & \\textbf{${summary.pctPtsH}\\%} & \\textbf{${summary.pctPtsV}\\%} & \\textbf{100\\%} \\\\ \\hline`);
       lines.push('\\end{tabular}}', '\\end{document}');
       downloadTextBlob(lines.join('\n'), 'Phu-Luc-I-Ma-Tran-7991-TechMathEdu.tex', 'text/plain;charset=utf-8');
@@ -5425,6 +5441,16 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       return results;
     }
 
+    function buildResultDedupKey(r) {
+      if (!r) return '';
+      return [
+        String(r.student || '').trim().toLowerCase(),
+        String(r.cls || '').trim().toLowerCase(),
+        String(r.examCode || '').trim().toLowerCase(),
+        String(r.time || '').trim()
+      ].join('|');
+    }
+
     function sendResultToAppsScriptWebhook(recordObj) {
       const url = String((state.settings && state.settings.webhookUrl) || '').trim();
       if (!url || !url.startsWith('https://')) {
@@ -5455,6 +5481,12 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         score: recordObj.score || 0,
         rank: recordObj.rank || '',
         status: recordObj.status || 'Hoàn thành',
+        violationCount: Number(recordObj.violationCount || (Array.isArray(recordObj.cheatLogs) ? recordObj.cheatLogs.length : 0)),
+        cheatSummary: recordObj.cheatSummary || 'Không vi phạm',
+        scoreTextVn: fmtVnNum(recordObj.score || 0, 2),
+        p1TextVn: fmtVnNum(recordObj.p1 || 0, 2),
+        p2TextVn: fmtVnNum(recordObj.p2 || 0, 2),
+        p3TextVn: fmtVnNum(recordObj.p3 || 0, 2),
         teacherComment: recordObj.teacherComment || diag.teacherComment || '',
         weakTopicsText: recordObj.weakTopicsText || diag.weakTopicsText || '',
         wrongSummaryText: recordObj.wrongSummaryText || diag.wrongSummaryText || '',
@@ -5463,16 +5495,21 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         qCols: Array.isArray(recordObj.qCols) ? recordObj.qCols : []
       };
       try {
+        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const tid = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
         fetch(url, {
           method: 'POST',
           mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(payload),
+          signal: ctrl ? ctrl.signal : undefined
         }).then(() => {
+          if (tid) clearTimeout(tid);
           recordObj.syncStatus = 'synced';
           safeSet(STORAGE_KEYS.RESULTS, state.results);
           if (state.examState && state.examState.submitted) state.examState.lastSyncStatus = 'synced';
         }).catch(() => {
+          if (tid) clearTimeout(tid);
           recordObj.syncStatus = 'pending';
           safeSet(STORAGE_KEYS.RESULTS, state.results);
         });
@@ -5536,6 +5573,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         score: es.score,
         rank,
         status: cheated ? `Vi phạm quy chế (${(Array.isArray(es.cheatLogs) && es.cheatLogs.length) ? es.cheatLogs.map(c => c.type).slice(0,3).join(', ') : 'Rời tab: ' + (es.tabSwitches || 1)})` : ((es.tabSwitches || es.fsExits) ? `Hoàn thành (Rời tab: ${es.tabSwitches || 0}, Thoát FS: ${es.fsExits || 0})` : 'Hoàn thành'),
+        violationCount: (Array.isArray(es.cheatLogs) ? es.cheatLogs.length : 0) || ((es.tabSwitches || 0) + (es.fsExits || 0)),
         cheatLogs: Array.isArray(es.cheatLogs) ? es.cheatLogs.slice(0, 20) : [],
         cheatSummary: (Array.isArray(es.cheatLogs) && es.cheatLogs.length) ? es.cheatLogs.map(c => `[${c.time}] ${c.type}`).join('; ') : 'Không vi phạm',
         weakTopicsText: diagnostic.weakTopicsText,
@@ -5568,109 +5606,299 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       if (!window.jspdf || !window.jspdf.jsPDF) { showToast('Đang tải thư viện jsPDF vui lòng thử lại', 'warning'); return; }
       const es = state.examState;
       if (!es) return;
+      const vis = getExamVisibilityFlags(es);
       const cv = document.createElement('canvas');
       cv.width = 1240; cv.height = 1754;
       const ctx = cv.getContext('2d');
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
 
-      // Header Band
-      ctx.fillStyle = '#0c1638'; ctx.fillRect(0, 0, cv.width, 200);
-      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 38px Inter, sans-serif';
-      ctx.fillText('PHIẾU BÁO ĐIỂM THI TRỰC TUYẾN — TECHMATHEDU', 65, 88);
-      ctx.font = '23px Inter, sans-serif'; ctx.fillStyle = '#c7d2fe';
-      ctx.fillText(es.organization || 'Hệ sinh thái Toán học THPT 2027 — https://www.techmathedu.com', 65, 134);
-      ctx.fillText(`Đề thi: ${es.examTitle} — Mã đề: ${es.examCode}`, 65, 172);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cv.width, cv.height);
 
-      // Student Info Box
-      ctx.fillStyle = '#f8fafc'; ctx.fillRect(65, 225, 1110, 155);
-      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2; ctx.strokeRect(65, 225, 1110, 155);
-      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 28px Inter, sans-serif';
-      ctx.fillText(`Thí sinh: ${es.studentName || 'Học sinh'}   |   Lớp: ${es.studentClass || '12A1'}`, 90, 275);
-      ctx.font = '23px Inter, sans-serif'; ctx.fillStyle = '#334155';
-      ctx.fillText(`Gmail nhận phiếu: ${es.studentEmail || 'Không cung cấp'}`, 90, 318);
-      ctx.fillText(`Thời gian nộp: ${new Date().toLocaleString('vi-VN')}   |   Trạng thái: ${es.cheated ? 'Vi phạm quy chế' : 'Hợp lệ'}`, 90, 358);
+      const RED = '#b91c3c';
+      const RED_SOFT = '#fff5f7';
+      const INK = '#111827';
+      const OK_C = '#047857';
+      const BAD_C = '#dc2626';
 
-      // Score Highlight Banner
-      ctx.fillStyle = es.cheated ? '#fff1f2' : '#ecfdf5';
-      ctx.fillRect(65, 405, 1110, 125);
-      ctx.strokeStyle = es.cheated ? '#fda4af' : '#6ee7b7';
-      ctx.strokeRect(65, 405, 1110, 125);
-      ctx.fillStyle = es.cheated ? '#e11d48' : '#059669';
-      ctx.font = 'bold 54px Inter, sans-serif';
-      ctx.fillText(`TỔNG ĐIỂM: ${es.score.toFixed(2)} / 10,00`, 90, 480);
-      ctx.font = 'bold 24px Inter, sans-serif'; ctx.fillStyle = '#1e293b';
-      ctx.fillText(`Phần I: ${(es.breakdown?.p1 || 0).toFixed(2)}đ   |   Phần II: ${(es.breakdown?.p2 || 0).toFixed(2)}đ   |   Phần III: ${(es.breakdown?.p3 || 0).toFixed(2)}đ`, 90, 515);
+      // 4 Corner Black Fiducial Squares (CV 1239 standard)
+      ctx.fillStyle = '#000000';
+      [[34, 34], [1182, 34], [34, 1696], [1182, 1696]].forEach(([fx, fy]) => ctx.fillRect(fx, fy, 24, 24));
 
-      // Detailed 22-Question Grid (2 Columns)
-      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 26px Inter, sans-serif';
-      ctx.fillText(`CHI TIẾT BÀI LÀM (${es.questions.length} CÂU HỎI)`, 65, 585);
+      // Header Title
+      ctx.fillStyle = INK;
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 34px Inter, Arial, sans-serif';
+      ctx.fillText('PHIẾU TRẢ LỜI TRẮC NGHIỆM', 620, 74);
+      ctx.font = 'bold 18px Inter, Arial, sans-serif';
+      ctx.fillStyle = '#334155';
+      ctx.fillText((es.organization || 'TECHMATHEDU — KỲ THI TỐT NGHIỆP THPT CHUẨN GDPT 2018').toUpperCase(), 620, 104);
+      ctx.font = '16px Inter, Arial, sans-serif';
+      ctx.fillText(`Đề thi: ${es.examTitle || 'Toán THPT'}   |   Thời gian nộp: ${new Date().toLocaleString('vi-VN')}`, 620, 128);
+      ctx.textAlign = 'left';
 
-      ctx.font = '21px Inter, sans-serif';
-      const colSplit = Math.ceil(es.questions.length / 2);
-      es.questions.forEach((q, i) => {
-        const col = i < colSplit ? 0 : 1;
-        const row = i < colSplit ? i : (i - colSplit);
-        const x = col === 0 ? 65 : 640;
-        const y = 635 + row * 72;
-        const ok = isQuestionCorrect(q, es.answers[i]);
-        const pLbl = q.part ? `P${q.part}-C${q.partIdx}` : `Câu ${i + 1}`;
-        const stuAns = formatQuestionStudentAnswer(q, es.answers[i]);
-        const keyAns = formatQuestionOfficialKey(q);
+      // Top Section
+      const topY = 148, topH = 236;
+      ctx.strokeStyle = RED; ctx.lineWidth = 2;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(58, topY, 635, topH);
+      ctx.strokeRect(58, topY, 635, topH);
+      ctx.fillStyle = RED_SOFT;
+      ctx.fillRect(59, topY + 1, 633, 34);
+      ctx.fillStyle = RED; ctx.font = 'bold 17px Inter, Arial, sans-serif';
+      ctx.fillText('THÔNG TIN THÍ SINH', 76, topY + 24);
+      ctx.fillStyle = INK; ctx.font = 'bold 20px Inter, Arial, sans-serif';
+      ctx.fillText(`1. Họ và tên: ${es.studentName || 'Học sinh'}`, 76, topY + 68);
+      ctx.font = '18px Inter, Arial, sans-serif';
+      ctx.fillText(`2. Lớp: ${es.studentClass || '12A1'}`, 76, topY + 104);
+      ctx.fillText(`3. Email: ${es.studentEmail || 'Không cung cấp'}`, 76, topY + 140);
+      ctx.fillText(`4. Mã đề thi: ${es.examCode || '2008'}`, 76, topY + 176);
+      ctx.fillStyle = es.cheated ? BAD_C : OK_C;
+      ctx.font = 'bold 17px Inter, Arial, sans-serif';
+      ctx.fillText(`5. Trạng thái: ${es.cheated ? 'Vi phạm quy chế phòng thi' : 'Hoàn thành hợp lệ'}`, 76, topY + 212);
 
-        ctx.fillStyle = ok ? '#f0fdf4' : '#fff1f2';
-        ctx.fillRect(x, y - 34, 535, 56);
-        ctx.strokeStyle = ok ? '#bbf7d0' : '#fecdd3';
-        ctx.strokeRect(x, y - 34, 535, 56);
+      // Score Box
+      ctx.fillStyle = vis.showScore ? (es.cheated ? '#fff1f2' : '#ecfdf5') : '#f8fafc';
+      ctx.fillRect(708, topY, 240, topH);
+      ctx.strokeStyle = RED; ctx.lineWidth = 2;
+      ctx.strokeRect(708, topY, 240, topH);
+      ctx.fillStyle = RED_SOFT; ctx.fillRect(709, topY + 1, 238, 34);
+      ctx.fillStyle = RED; ctx.textAlign = 'center'; ctx.font = 'bold 17px Inter, Arial, sans-serif';
+      ctx.fillText('ĐIỂM SỐ', 828, topY + 24);
+      if (vis.showScore) {
+        ctx.fillStyle = es.cheated ? BAD_C : OK_C;
+        ctx.font = 'bold 46px Inter, Arial, sans-serif';
+        ctx.fillText(fmtVnNum(es.score || 0, 2), 828, topY + 105);
+        ctx.fillStyle = '#475569'; ctx.font = 'bold 16px Inter, Arial, sans-serif';
+        ctx.fillText('/ 10,00 điểm', 828, topY + 134);
+        ctx.font = 'bold 15px Inter, Arial, sans-serif'; ctx.fillStyle = INK;
+        ctx.fillText(`P1: ${fmtVnNum(es.breakdown?.p1 || 0, 2)}đ`, 828, topY + 166);
+        ctx.fillText(`P2: ${fmtVnNum(es.breakdown?.p2 || 0, 2)}đ`, 828, topY + 190);
+        ctx.fillText(`P3: ${fmtVnNum(es.breakdown?.p3 || 0, 2)}đ`, 828, topY + 214);
+      } else {
+        ctx.fillStyle = '#334155'; ctx.font = 'bold 20px Inter, Arial, sans-serif';
+        ctx.fillText('ĐÃ NỘP BÀI', 828, topY + 120);
+        ctx.font = '14px Inter, Arial, sans-serif'; ctx.fillStyle = '#64748b';
+        ctx.fillText('(Ẩn điểm theo cài đặt)', 828, topY + 150);
+      }
+      ctx.textAlign = 'left';
 
-        ctx.fillStyle = '#0f172a'; ctx.font = 'bold 21px Inter, sans-serif';
-        ctx.fillText(pLbl, x + 16, y + 2);
-        ctx.font = '20px Inter, sans-serif'; ctx.fillStyle = '#334155';
-        ctx.fillText(`Chọn: ${stuAns}  |  Đáp án: ${keyAns}`, x + 125, y + 2);
-        ctx.fillStyle = ok ? '#047857' : '#be123c'; ctx.font = 'bold 20px Inter, sans-serif';
-        ctx.fillText(ok ? 'ĐÚNG' : 'SAI', x + 455, y + 2);
+      // Exam Code 4-digit OMR Bubble Block
+      const mcX = 964, mcW = 218;
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(mcX, topY, mcW, topH);
+      ctx.strokeStyle = RED; ctx.lineWidth = 2; ctx.strokeRect(mcX, topY, mcW, topH);
+      ctx.fillStyle = RED_SOFT; ctx.fillRect(mcX + 1, topY + 1, mcW - 2, 28);
+      ctx.fillStyle = RED; ctx.textAlign = 'center'; ctx.font = 'bold 14px Inter, Arial, sans-serif';
+      ctx.fillText('MÃ ĐỀ THI (4 SỐ)', mcX + mcW / 2, topY + 20);
+      const codeDigits = String(es.examCode || '2008').replace(/\D/g, '').padStart(4, '0').slice(-4);
+      for (let c = 0; c < 4; c++) {
+        const bx = mcX + 42 + c * 42;
+        ctx.strokeStyle = RED; ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx - 15, topY + 34, 30, 24);
+        ctx.fillStyle = INK; ctx.font = 'bold 17px Inter, Arial, sans-serif';
+        ctx.fillText(codeDigits[c], bx, topY + 52);
+      }
+      for (let d = 0; d <= 9; d++) {
+        const by = topY + 72 + d * 17;
+        ctx.fillStyle = RED; ctx.font = 'bold 12px Inter, Arial, sans-serif';
+        ctx.fillText(String(d), mcX + 16, by + 4);
+        for (let c = 0; c < 4; c++) {
+          const bx = mcX + 42 + c * 42;
+          const shaded = codeDigits[c] === String(d);
+          ctx.beginPath(); ctx.arc(bx, by, 6.5, 0, Math.PI * 2);
+          if (shaded) { ctx.fillStyle = INK; ctx.fill(); }
+          else { ctx.strokeStyle = RED; ctx.lineWidth = 1.2; ctx.stroke(); }
+        }
+      }
+      ctx.textAlign = 'left';
+
+      const drawBubble = (cx, cy, r, label, stateType) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        if (stateType === 'shaded') { ctx.fillStyle = INK; ctx.fill(); }
+        else if (stateType === 'correct') { ctx.fillStyle = OK_C; ctx.fill(); }
+        else if (stateType === 'wrong') { ctx.fillStyle = BAD_C; ctx.fill(); }
+        else if (stateType === 'key_ring') {
+          ctx.fillStyle = '#dcfce7'; ctx.fill();
+          ctx.strokeStyle = OK_C; ctx.lineWidth = 2.6; ctx.stroke();
+        } else {
+          ctx.fillStyle = '#ffffff'; ctx.fill();
+          ctx.strokeStyle = RED; ctx.lineWidth = 1.4; ctx.stroke();
+        }
+        if (label) {
+          ctx.textAlign = 'center';
+          ctx.font = `bold ${Math.round(r * 1.1)}px Inter, Arial, sans-serif`;
+          ctx.fillStyle = (stateType === 'shaded' || stateType === 'correct' || stateType === 'wrong') ? '#ffffff' : (stateType === 'key_ring' ? OK_C : RED);
+          ctx.fillText(label, cx, cy + Math.round(r * 0.38));
+          ctx.textAlign = 'left';
+        }
+      };
+
+      const p1Qs = [], p2Qs = [], p3Qs = [];
+      es.questions.forEach((q, idx) => {
+        if (q.type === 'mcq') p1Qs.push({ q, idx });
+        else if (q.type === 'tf') p2Qs.push({ q, idx });
+        else p3Qs.push({ q, idx });
       });
 
-      if (es.diagnostic) {
-        const dBoxY = 1480;
-        ctx.fillStyle = '#eef2ff';
-        ctx.fillRect(65, dBoxY, 1110, 185);
-        ctx.strokeStyle = '#c7d2fe';
-        ctx.strokeRect(65, dBoxY, 1110, 185);
-        ctx.fillStyle = '#312e81'; ctx.font = 'bold 21px Inter, sans-serif';
-        ctx.fillText('NHẬN XÉT CHUYÊN ĐỀ & NỘI DUNG CẦN ÔN TẬP:', 85, dBoxY + 34);
-        ctx.fillStyle = '#1e293b'; ctx.font = '19px Inter, sans-serif';
-        const wrapText = (txt, maxChars) => {
-          const words = String(txt || '').split(/\s+/);
-          const out = []; let cur = '';
-          words.forEach(w => {
-            if ((cur + ' ' + w).trim().length > maxChars) { out.push(cur.trim()); cur = w; }
-            else cur = (cur + ' ' + w).trim();
-          });
-          if (cur.trim()) out.push(cur.trim());
-          return out;
-        };
-        const cLines = wrapText(es.diagnostic.teacherComment, 86).slice(0, 3);
-        cLines.forEach((ln, li) => ctx.fillText(ln, 85, dBoxY + 68 + li * 28));
-        ctx.fillStyle = '#be123c'; ctx.font = 'bold 18px Inter, sans-serif';
-        const wLines = wrapText('Chuyên đề cần củng cố: ' + (es.diagnostic.weakTopicsText || 'Không có'), 88).slice(0, 1);
-        wLines.forEach((ln, li) => ctx.fillText(ln, 85, dBoxY + 162 + li * 24));
+      // PHẦN I
+      const p1Y = 406, p1H = 290;
+      ctx.fillStyle = '#000000'; ctx.fillRect(58, p1Y, 16, 16);
+      ctx.fillStyle = INK; ctx.font = 'bold 20px Inter, Arial, sans-serif';
+      ctx.fillText(`PHẦN I. TRẮC NGHIỆM NHIỀU LỰA CHỌN (${p1Qs.length} CÂU)`, 84, p1Y + 15);
+      ctx.fillStyle = RED_SOFT; ctx.fillRect(58, p1Y + 24, 1124, p1H - 24);
+      ctx.strokeStyle = RED; ctx.lineWidth = 2; ctx.strokeRect(58, p1Y + 24, 1124, p1H - 24);
+
+      const p1Cols = p1Qs.length <= 12 ? 2 : 4;
+      const p1PerCol = Math.ceil(Math.max(1, p1Qs.length) / p1Cols);
+      const colW = 1100 / p1Cols;
+      for (let c = 0; c < p1Cols; c++) {
+        const bx = 70 + c * colW;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(bx, p1Y + 34, colW - 14, p1H - 44);
+        ctx.strokeStyle = RED; ctx.lineWidth = 1.2;
+        ctx.strokeRect(bx, p1Y + 34, colW - 14, p1H - 44);
+        ctx.fillStyle = RED; ctx.font = 'bold 16px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ['A', 'B', 'C', 'D'].forEach((opt, oi) => {
+          ctx.fillText(opt, bx + 115 + oi * (p1Cols === 2 ? 96 : 44), p1Y + 56);
+        });
+        ctx.textAlign = 'left';
+      }
+      p1Qs.forEach(({ q, idx }, k) => {
+        const c = Math.floor(k / p1PerCol);
+        const r = k % p1PerCol;
+        const bx = 70 + c * colW;
+        const rowGap = Math.min(35, (p1H - 76) / Math.max(1, p1PerCol));
+        const cy = p1Y + 82 + r * rowGap;
+        ctx.fillStyle = INK; ctx.font = 'bold 16px Inter, Arial, sans-serif';
+        ctx.fillText(`Câu ${q.partIdx || (k + 1)}`, bx + 16, cy + 5);
+        const stu = es.answers[idx];
+        const key = q.answer;
+        ['A', 'B', 'C', 'D'].forEach((opt, oi) => {
+          const cx = bx + 115 + oi * (p1Cols === 2 ? 96 : 44);
+          let st = 'empty';
+          if (stu === opt) st = vis.showAnswer ? (stu === key ? 'correct' : 'wrong') : 'shaded';
+          else if (vis.showAnswer && key === opt) st = 'key_ring';
+          drawBubble(cx, cy, p1Cols === 2 ? 12.5 : 10, opt, st);
+        });
+      });
+
+      // PHẦN II
+      const p2Y = 716, p2H = 228;
+      ctx.fillStyle = '#000000'; ctx.fillRect(58, p2Y, 16, 16);
+      ctx.fillStyle = INK; ctx.font = 'bold 20px Inter, Arial, sans-serif';
+      ctx.fillText(`PHẦN II. TRẮC NGHIỆM ĐÚNG / SAI (${p2Qs.length} CÂU)`, 84, p2Y + 15);
+      ctx.fillStyle = RED_SOFT; ctx.fillRect(58, p2Y + 24, 1124, p2H - 24);
+      ctx.strokeStyle = RED; ctx.lineWidth = 2; ctx.strokeRect(58, p2Y + 24, 1124, p2H - 24);
+
+      const p2Show = Math.max(4, p2Qs.length);
+      const p2BoxW = (1100 - (p2Show - 1) * 14) / p2Show;
+      for (let k = 0; k < p2Show; k++) {
+        const bx = 70 + k * (p2BoxW + 14);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, p2Y + 34, p2BoxW, p2H - 44);
+        ctx.strokeStyle = RED; ctx.lineWidth = 1.4; ctx.strokeRect(bx, p2Y + 34, p2BoxW, p2H - 44);
+        ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.font = 'bold 17px Inter, Arial, sans-serif';
+        ctx.fillText(`Câu ${k + 1}`, bx + p2BoxW / 2, p2Y + 56);
+        ctx.fillStyle = RED; ctx.font = 'bold 14px Inter, Arial, sans-serif';
+        const dX = bx + p2BoxW * 0.44, sX = bx + p2BoxW * 0.78;
+        ctx.fillText('Đúng', dX, p2Y + 78);
+        ctx.fillText('Sai', sX, p2Y + 78);
+        ctx.textAlign = 'left';
+
+        const item = p2Qs[k];
+        const stuMap = item ? (es.answers[item.idx] || {}) : {};
+        const subs = item ? (item.q.subItems || []) : [];
+        ['a', 'b', 'c', 'd'].forEach((sk, si) => {
+          const cy = p2Y + 104 + si * 33;
+          ctx.fillStyle = INK; ctx.font = 'bold 16px Inter, Arial, sans-serif';
+          ctx.fillText(`${sk})`, bx + 18, cy + 5);
+          const subObj = subs.find(s => s.key === sk);
+          const stuVal = stuMap[sk];
+          const keyVal = subObj ? subObj.answer : undefined;
+          let stD = 'empty';
+          if (stuVal === true) stD = vis.showAnswer ? (keyVal === true ? 'correct' : 'wrong') : 'shaded';
+          else if (vis.showAnswer && keyVal === true) stD = 'key_ring';
+          drawBubble(dX, cy, 11.5, 'Đ', stD);
+          let stS = 'empty';
+          if (stuVal === false) stS = vis.showAnswer ? (keyVal === false ? 'correct' : 'wrong') : 'shaded';
+          else if (vis.showAnswer && keyVal === false) stS = 'key_ring';
+          drawBubble(sX, cy, 11.5, 'S', stS);
+        });
       }
 
-      ctx.fillStyle = '#64748b'; ctx.font = '19px Inter, sans-serif';
-      ctx.fillText('Xuất trực tiếp từ TechMathEdu Portal 2027 (Canvas 2D Vector) — https://www.techmathedu.com', 65, 1705);
+      // PHẦN III (Exact CV 1239: '-' col 0; ',' cols 1 & 2; '0'-'9' all 4 cols)
+      const p3Y = 964, p3H = 668;
+      ctx.fillStyle = '#000000'; ctx.fillRect(58, p3Y, 16, 16);
+      ctx.fillStyle = INK; ctx.font = 'bold 20px Inter, Arial, sans-serif';
+      ctx.fillText(`PHẦN III. TRẮC NGHIỆM TRẢ LỜI NGẮN (${p3Qs.length} CÂU — MẪU PHIẾU CV 1239)`, 84, p3Y + 15);
+      ctx.fillStyle = RED_SOFT; ctx.fillRect(58, p3Y + 24, 1124, p3H - 24);
+      ctx.strokeStyle = RED; ctx.lineWidth = 2; ctx.strokeRect(58, p3Y + 24, 1124, p3H - 24);
 
-      const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'px', format: [595, 842] });
-      doc.addImage(cv.toDataURL('image/png'), 'PNG', 0, 0, 595, 842);
-      doc.save(`Phieu-Diem-Ma-${es.examCode}-${(es.studentName || 'HocSinh').replace(/\s+/g, '-')}.pdf`);
-      showToast('Đã xuất Phiếu điểm PDF A4 đầy đủ chi tiết từng câu (Canvas 2D)!', 'success');
-    }
+      const p3Count = Math.max(6, p3Qs.length);
+      const p3BoxW = (1100 - (p3Count - 1) * 10) / p3Count;
+      const p3Rows = ['-', ',', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
-    function computeResultRank(score) {
-      const s = Number(score || 0);
-      if (s >= 8) return 'Giỏi';
-      if (s >= 6.5) return 'Khá';
-      if (s >= 5) return 'Trung bình';
-      return 'Yếu';
+      for (let k = 0; k < p3Count; k++) {
+        const bx = 70 + k * (p3BoxW + 10);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, p3Y + 34, p3BoxW, p3H - 44);
+        ctx.strokeStyle = RED; ctx.lineWidth = 1.4; ctx.strokeRect(bx, p3Y + 34, p3BoxW, p3H - 44);
+        ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.font = 'bold 16px Inter, Arial, sans-serif';
+        ctx.fillText(`Câu ${k + 1}`, bx + p3BoxW / 2, p3Y + 56);
+
+        const item = p3Qs[k];
+        const rawAns = item ? String(es.answers[item.idx] || '').trim().replace(/\./g, ',').slice(0, 4) : '';
+        const isOk = item ? isQuestionCorrect(item.q, es.answers[item.idx]) : false;
+
+        const sqW = 30, sqH = 32;
+        const gridStartX = bx + 36;
+        const colStep = (p3BoxW - 48) / 4;
+        for (let c = 0; c < 4; c++) {
+          const cx = gridStartX + c * colStep + colStep / 2;
+          ctx.strokeStyle = RED; ctx.lineWidth = 1.5;
+          ctx.strokeRect(cx - sqW / 2, p3Y + 66, sqW, sqH);
+          const ch = rawAns[c] || '';
+          if (ch) {
+            ctx.fillStyle = vis.showAnswer ? (isOk ? OK_C : BAD_C) : INK;
+            ctx.font = 'bold 20px Inter, Arial, sans-serif';
+            ctx.fillText(ch, cx, p3Y + 89);
+          }
+        }
+
+        p3Rows.forEach((sym, ri) => {
+          const cy = p3Y + 124 + ri * 40;
+          ctx.fillStyle = RED; ctx.font = 'bold 15px Inter, Arial, sans-serif';
+          ctx.fillText(sym, bx + 18, cy + 5);
+          for (let c = 0; c < 4; c++) {
+            if (sym === '-' && c !== 0) continue;
+            if (sym === ',' && c !== 1 && c !== 2) continue;
+            const cx = gridStartX + c * colStep + colStep / 2;
+            const matched = rawAns[c] === sym;
+            const st = matched ? (vis.showAnswer ? (isOk ? 'correct' : 'wrong') : 'shaded') : 'empty';
+            drawBubble(cx, cy, 11.5, '', st);
+          }
+        });
+
+        if (vis.showAnswer && item) {
+          ctx.fillStyle = isOk ? OK_C : BAD_C;
+          ctx.font = 'bold 13px Inter, Arial, sans-serif';
+          ctx.fillText(`Đáp án: ${formatQuestionOfficialKey(item.q)}`, bx + p3BoxW / 2, p3Y + p3H - 18);
+        }
+        ctx.textAlign = 'left';
+      }
+
+      ctx.fillStyle = '#475569'; ctx.font = '15px Inter, Arial, sans-serif';
+      const legendText = vis.showAnswer
+        ? 'Chú thích: Ô tô xanh = Đúng   |   Ô tô đỏ = Sai   |   Viền xanh lá = Đáp án chuẩn   |   TechMathEdu Portal 2027 (www.techmathedu.com)'
+        : 'Phiếu tô đáp án thí sinh theo chuẩn Công văn 1239/BGDĐT-QLCL   |   TechMathEdu Portal 2027 (www.techmathedu.com)';
+      ctx.textAlign = 'center';
+      ctx.fillText(legendText, 620, 1676);
+      ctx.textAlign = 'left';
+
+      const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      pdf.addImage(cv.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
+      const safeName = (es.studentName || 'ThiSinh').replace(/[^a-zA-Z0-9_\u00C0-\u024F\u1E00-\u1EFF]+/g, '_');
+      pdf.save(`Phieu-To-OMR-Ma${es.examCode || '2008'}-${safeName}.pdf`);
+      showToast('Đã xuất Phiếu Tô Trắc Nghiệm OMR PDF A4 chuẩn Bộ GD&ĐT!', 'success');
     }
 
     async function exportResultsExcel3Sheets() {
@@ -5698,6 +5926,20 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           cell.alignment = { vertical: 'middle', horizontal: alignH || 'center', wrapText: true };
           cell.border = thinBorder;
         });
+      };
+      const applyOuterFrame = (ws, rStart, rEnd, cStart, cEnd) => {
+        const medSide = { style: 'medium', color: { argb: 'FF334155' } };
+        for (let r = rStart; r <= rEnd; r++) {
+          for (let c = cStart; c <= cEnd; c++) {
+            const cell = ws.getCell(r, c);
+            const b = Object.assign({}, cell.border || thinBorder);
+            if (r === rStart) b.top = medSide;
+            if (r === rEnd) b.bottom = medSide;
+            if (c === cStart) b.left = medSide;
+            if (c === cEnd) b.right = medSide;
+            cell.border = b;
+          }
+        }
       };
 
       const qHeaders = [
@@ -5916,6 +6158,37 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       // =====================================================================
       // SHEET 3: KHO DE & CHUONG TRINH (DONG KHUNG)
       // =====================================================================
+      // =====================================================================
+      // SHEET 3: NHAT KY VI PHAM QUY CHE
+      // =====================================================================
+      const sViol = wb.addWorksheet('Nhat_Ky_Vi_Pham');
+      const vHeaders = ['STT', 'Thời gian nộp', 'Họ và tên', 'Lớp', 'Mã đề', 'Số lần vi phạm', 'Trạng thái', 'Chi tiết nhật ký vi phạm', 'Điểm áp dụng'];
+      sViol.mergeCells(1, 1, 1, vHeaders.length);
+      const tvCell = sViol.getCell(1, 1);
+      tvCell.value = 'NHẬT KÝ VI PHẠM QUY CHẾ PHÒNG THI — TECHMATHEDU PORTAL 2027';
+      tvCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF9F1239' } };
+      tvCell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+      tvCell.alignment = { vertical: 'middle', horizontal: 'center' };
+      sViol.getRow(1).height = 30;
+      const hvRow = sViol.addRow(vHeaders);
+      hvRow.height = 24;
+      styleRowCells(hvRow, 'FFBE123C', { bold: true, color: { argb: 'FFFFFFFF' } }, 'center');
+      const violatedRows = state.results.filter(r => Number(r.violationCount || 0) > 0 || (Array.isArray(r.cheatLogs) && r.cheatLogs.length > 0) || String(r.status || '').toLowerCase().includes('vi phạm') || String(r.status || '').toLowerCase().includes('rời tab'));
+      if (violatedRows.length === 0) {
+        const emptyRow = sViol.addRow(['—', 'Không ghi nhận lượt vi phạm quy chế nào', '', '', '', 0, 'An toàn', 'Không có nhật ký rời tab hoặc thoát toàn màn hình', '—']);
+        styleRowCells(emptyRow, 'FFF0FDF4', { color: { argb: 'FF065F46' }, bold: true }, 'center');
+      } else {
+        violatedRows.forEach((r, idx) => {
+          const vCnt = Number(r.violationCount || (Array.isArray(r.cheatLogs) ? r.cheatLogs.length : 1));
+          const vr = sViol.addRow([idx + 1, r.time || '', r.student || '', r.cls || '', r.examCode || '', vCnt, r.status || '', r.cheatSummary || 'Không có ghi chú', fmtVnNum(r.score || 0, 2)]);
+          vr.height = 22;
+          styleRowCells(vr, idx % 2 === 1 ? 'FFFFF1F2' : 'FFFFFFFF', { color: { argb: 'FF0F172A' } }, 'center');
+          vr.getCell(3).alignment = { vertical: 'middle', horizontal: 'left' };
+          vr.getCell(8).alignment = { vertical: 'middle', horizontal: 'left' };
+        });
+      }
+      [8, 20, 24, 10, 12, 14, 24, 42, 14].forEach((w, i) => { sViol.getColumn(i + 1).width = w; });
+
       const s3 = wb.addWorksheet('Kho_De_va_Chuong_Trinh');
       const h3 = s3.addRow(['Phân loại', 'Khối / Tổ chức', 'Chương / Mã đề', 'Tên bài học / Đề thi', 'Số câu hỏi']);
       h3.height = 26;
@@ -5932,6 +6205,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         r.getCell(5).alignment = { vertical: 'middle', horizontal: 'center' };
       });
       [20, 28, 30, 38, 14].forEach((w, i) => { s3.getColumn(i + 1).width = w; });
+      applyOuterFrame(s1, 1, s1.rowCount, 1, s1Headers.length);
+      applyOuterFrame(s2, 1, s2.rowCount, 1, 5);
+      applyOuterFrame(sViol, 1, sViol.rowCount, 1, vHeaders.length);
+      applyOuterFrame(s3, 1, s3.rowCount, 1, 5);
 
       const buf = await wb.xlsx.writeBuffer();
       const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -5998,8 +6275,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                   <input id="inpExamClass" type="text" value="${escapeHtml(es.studentClass)}" placeholder="VD: 12A1" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold" />
                 </div>
                 <div>
-                  <label class="block text-[11px] font-bold text-slate-500 mb-1">Gmail nhận phiếu điểm</label>
-                  <input id="inpExamEmail" type="email" value="${escapeHtml(es.studentEmail)}" placeholder="hocsinh@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold" />
+                  <label class="block text-[11px] font-bold text-slate-500 mb-1">Email / Gmail nhận phiếu điểm *</label>
+                  <input id="inpExamEmail" type="email" required value="${escapeHtml(es.studentEmail)}" placeholder="hocsinh@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold" />
+                  <div id="examEmailErr" class="hidden mt-1 text-[11px] font-bold text-rose-600 dark:text-rose-400"></div>
                 </div>
                 <div>
                   <label class="block text-[11px] font-bold text-slate-500 mb-1">Mã đề thi</label>
@@ -6232,16 +6510,16 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               </div>
               ${!es.submitted ? `
                 <button id="btnSubmitExam" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">Nộp bài thi</button>
-              ` : (visFlags.showScore ? `
-                <button id="btnExportExamPdf" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Xuất Phiếu Điểm PDF A4</button>
-              ` : '')}
+              ` : `
+                <button id="btnExportExamPdf" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Tải Phiếu Tô OMR PDF A4</button>
+              `}
             </div>
           </aside>
         </main>
         ${(es.submitted && es.showCompletionModal) ? `
           <div id="examCompletionModal" style="position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);padding:1rem;">
             <div style="max-height:90vh;overflow-y:auto;" class="relative w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-6 sm:p-7 text-center space-y-4">
-              <button id="btnCloseCompletionModalX" type="button" aria-label="Đóng thông báo" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 font-black text-sm flex items-center justify-center">✕</button>
+              <div class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500">Vui lòng xem thông báo và bấm Xác nhận bên dưới</div>
               <div class="mx-auto w-16 h-16 rounded-2xl flex items-center justify-center shadow-lg ${es.cheated ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}">
                 <i data-lucide="${es.cheated ? 'shield-alert' : 'check-circle-2'}" class="w-9 h-9"></i>
               </div>
@@ -6287,8 +6565,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               `}
               ${es.cheated && es.warningNotice ? `<div class="text-xs font-bold text-rose-600 dark:text-rose-400">${escapeHtml(es.warningNotice)}</div>` : ''}
               <div class="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
-                <button id="btnCloseCompletionModal" type="button" class="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Xem chi tiết bài làm</button>
-                ${visFlags.showScore ? `<button id="btnModalExportPdf" type="button" class="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">Xuất PDF</button>` : ''}
+                <button id="btnCloseCompletionModal" type="button" class="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Tôi đã xem và xác nhận</button>
+                <button id="btnModalExportPdf" type="button" class="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">Tải Phiếu Tô OMR PDF</button>
                 <button id="btnModalBackHub" type="button" class="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold">Về trang chủ</button>
               </div>
             </div>
@@ -6620,6 +6898,16 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 </div>
               </div>
 
+              <!-- Compact 1-Row Bank Coverage Stats -->
+              <div class="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[11px] font-extrabold">
+                <span class="text-slate-700 dark:text-slate-200">Đang lọc: <b class="text-indigo-600 dark:text-indigo-400">${filteredBank.length}</b> câu</span>
+                <span class="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300">P1: ${filteredBank.filter(x => x.part === 1).length}</span>
+                <span class="px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300">P2: ${filteredBank.filter(x => x.part === 2).length}</span>
+                <span class="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300">P3: ${filteredBank.filter(x => x.part === 3).length}</span>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">Biết: ${filteredBank.filter(x => x.level === 'N').length}</span>
+                <span class="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300">Hiểu: ${filteredBank.filter(x => x.level === 'H').length}</span>
+                <span class="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300">VD: ${filteredBank.filter(x => x.level === 'V').length}</span>
+              </div>
               <!-- Search + Quick Synced Selects + Topic + Issues Toggle -->
               <div class="grid grid-cols-2 sm:grid-cols-12 gap-2">
                 <input id="inpBankSearch" type="text" value="${escapeHtml(state.bankFilterQuery || '')}" placeholder="Tìm nhanh tức thì theo Map ID, chuyên đề hoặc nội dung..." class="col-span-2 sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
@@ -6852,7 +7140,12 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               const activeTopicLabel = mb.topic === '__custom__' ? (mb.customTopic || 'Đơn vị kiến thức mới') : (mb.topic || 'Đơn vị kiến thức');
               const yccdCat = getYccdCatalogForTopic(activeTopicLabel);
               return `
-                <div id="matrixCurriculumBuilder" class="p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200 dark:border-sky-800 space-y-3">
+                <details id="matrixBuilderDrawer" ${!(state.matrixRows && state.matrixRows.length) ? 'open' : ''} class="rounded-2xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200 dark:border-sky-800">
+                  <summary class="px-4 py-3 cursor-pointer select-none flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-extrabold text-xs sm:text-sm text-sky-950 dark:text-sky-200">+ Bước 1: Thêm Chương / Đơn vị kiến thức &amp; YCCĐ theo Khối lớp (Mở/Thu gọn)</span>
+                    <span class="text-[11px] font-bold text-sky-700 dark:text-sky-300">Đang có ${(state.matrixRows || []).length} dòng trong Ma trận</span>
+                  </summary>
+                  <div id="matrixCurriculumBuilder" class="px-4 pb-4 pt-2 border-t border-sky-200/80 dark:border-sky-800/80 space-y-3">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div class="font-extrabold text-sm text-sky-950 dark:text-sky-200">Bộ dựng Ma trận theo Khối, Chương &amp; Yêu cầu cần đạt (GDPT 2018)</div>
@@ -6914,6 +7207,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                     <button id="btnAddBuiltRowToMatrix" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">+ Đưa vào Ma trận (Tự cập nhật Phụ lục I &amp; II)</button>
                   </div>
                 </div>
+                </details>
               `;
             })()}
             <!-- 3-Way Matrix Sub-View Switcher (Input Grid vs Official Công văn 7991 Phụ lục I vs Phụ lục II) -->
@@ -6967,8 +7261,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                       const short = val > av;
                       return `
                         <td class="px-1 py-1.5 border border-slate-200 dark:border-slate-700">
-                          <input type="number" min="0" max="20" step="1" data-mrow="${ri}" data-mfield="${f}" value="${val}" class="js-matrix-cell w-10 px-1 py-1 rounded-md border ${short ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300' : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'} text-center font-bold text-[11px]">
-                          <div class="text-[9px] mt-0.5 ${short ? 'text-rose-600 font-extrabold' : 'text-slate-400'}">có ${av}</div>
+                          <input type="number" min="0" max="20" step="1" data-mrow="${ri}" data-mfield="${f}" value="${val}" class="js-matrix-cell w-10 px-1 py-1 rounded-md border ${short ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300' : (val > 0 ? 'border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300' : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800')} text-center font-bold text-[11px]">
+                          <div class="text-[9px] mt-0.5 ${short ? 'text-rose-600 font-extrabold' : (val > 0 ? 'text-emerald-600 font-bold' : 'text-slate-400')}">${short ? `thiếu ${val - av}` : (val > 0 ? `đủ (${av})` : `có ${av}`)}</div>
                         </td>
                       `;
                     };
@@ -7320,10 +7614,10 @@ function renderAdminView() {
               <div>
                 <label class="block text-[11px] font-bold text-slate-500 mb-1">Sau khi học sinh nộp bài:</label>
                 <select id="selResultDisplayMode" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                  <option value="SCORE_AND_ANSWER" ${(state.settings.resultDisplayMode || 'SCORE_AND_ANSWER') === 'SCORE_AND_ANSWER' ? 'selected' : ''}>Xem điểm và xem đáp án (đầy đủ)</option>
-                  <option value="SCORE_ONLY" ${state.settings.resultDisplayMode === 'SCORE_ONLY' ? 'selected' : ''}>Chỉ xem điểm (ẩn đáp án &amp; lời giải)</option>
-                  <option value="ANSWER_ONLY" ${state.settings.resultDisplayMode === 'ANSWER_ONLY' ? 'selected' : ''}>Chỉ xem đáp án &amp; lời giải (ẩn điểm)</option>
-                  <option value="HIDE_ALL" ${state.settings.resultDisplayMode === 'HIDE_ALL' ? 'selected' : ''}>Ẩn cả điểm lẫn đáp án (chỉ báo đã nộp)</option>
+                  <option value="HIDE_ALL" ${state.settings.resultDisplayMode === 'HIDE_ALL' ? 'selected' : ''}>1. Không được xem điểm (chỉ báo đã nộp)</option>
+                  <option value="SCORE_ONLY" ${state.settings.resultDisplayMode === 'SCORE_ONLY' ? 'selected' : ''}>2. Chỉ xem điểm (ẩn đáp án &amp; lời giải)</option>
+                  <option value="ANSWER_ONLY" ${state.settings.resultDisplayMode === 'ANSWER_ONLY' ? 'selected' : ''}>3. Chỉ xem đáp án (ẩn lời giải chi tiết)</option>
+                  <option value="SCORE_AND_ANSWER" ${(state.settings.resultDisplayMode || 'SCORE_AND_ANSWER') === 'SCORE_AND_ANSWER' ? 'selected' : ''}>4. Xem đáp án và lời giải (đầy đủ)</option>
                 </select>
               </div>
               <div class="grid grid-cols-2 gap-2">
@@ -7399,7 +7693,7 @@ function renderAdminView() {
                         <div class="text-[10px] font-semibold text-slate-500">${(m.questions || []).length} câu (${m.durationMinutes || 90} phút)</div>
                       </div>
                       <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" data-pick-target="${escapeHtml(mKey)}" class="js-admin-pick-target px-2.5 py-1 rounded-lg ${isSel ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200'} text-[11px] font-bold">Chọn</button>
+                        <button type="button" data-pick-target="${escapeHtml(mKey)}" class="js-admin-pick-target px-2.5 py-1 rounded-lg ${isSel ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200'} text-[11px] font-bold">Sửa đề &amp; Hình</button>
                         <button type="button" data-del-mock="${escapeHtml(m.examCode)}" class="js-admin-del-mock px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-[11px] font-extrabold transition">Xóa</button>
                       </div>
                     </div>
@@ -7444,16 +7738,30 @@ function renderAdminView() {
         </main>
         ` : `
         <main class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
-          <!-- Left Column -->
+          <!-- Left Column: Unified 3-Step PDF -> Exam & LaTeX Card -->
           <div class="lg:col-span-5 space-y-4">
-            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3.5 shadow-sm">
               <div class="flex items-center justify-between gap-2">
-                <h2 class="font-extrabold text-sm flex items-center gap-2 text-slate-900 dark:text-white"><i data-lucide="file-up" class="w-4 h-4 text-indigo-600"></i> Nạp &amp; Tách Đề PDF</h2>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${state.settings.geminiApiKey ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'}">${state.settings.geminiApiKey ? 'Đã sẵn sàng API' : 'Chưa có API Key'}</span>
+                <h2 class="font-extrabold text-sm flex items-center gap-2 text-slate-900 dark:text-white"><i data-lucide="file-up" class="w-4 h-4 text-indigo-600"></i> Quy trình 3 bước: PDF → Đề thi &amp; LaTeX</h2>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${state.settings.geminiApiKey ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'}">${state.settings.geminiApiKey ? 'API sẵn sàng' : 'Chưa có API'}</span>
               </div>
 
-              <!-- Bước 1: Chọn đích lưu -->
-              <div class="space-y-1.5">
+              <!-- Bước 1: Chọn tệp PDF -->
+              <div class="p-3 rounded-xl border border-dashed border-indigo-300 dark:border-indigo-700 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-2">
+                <div class="text-[11px] font-extrabold text-indigo-800 dark:text-indigo-200">Bước 1: Chọn tệp PDF nguồn</div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer shadow-sm transition shrink-0">
+                    <i data-lucide="upload" class="w-3.5 h-3.5"></i> Chọn tệp PDF
+                    <input id="inpPdfFile" type="file" accept=".pdf" class="hidden" />
+                  </label>
+                  <div id="pdfIdbStatus" class="flex-1 min-w-[140px] text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">Chưa chọn tệp PDF</div>
+                </div>
+                <div id="pdfConvertStatus" class="hidden px-2.5 py-2 rounded-lg bg-white/90 dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"></div>
+              </div>
+
+              <!-- Bước 2: Chọn đích lưu & 1 chạm Tách đề -->
+              <div class="space-y-2">
+                <div class="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">Bước 2: Chọn đề đích &amp; chạy AI tách đề</div>
                 <div class="flex items-center gap-1.5">
                   <select id="selAdminTarget" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
                     ${allTargets.map(it => `<option value="${it.key}" ${target && it.key === target.key ? 'selected' : ''}>${escapeHtml(it.label)}</option>`).join('')}
@@ -7466,28 +7774,49 @@ function renderAdminView() {
                     <input id="inpEditMockDuration" type="number" min="5" max="240" value="${Number(target.exam.durationMinutes || 90)}" title="Thời gian làm bài (phút)" class="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold text-center" />
                   </div>
                 ` : ''}
+                <button id="btnRunPdfConvert" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="sparkles" class="w-4 h-4"></i> Chuyển PDF thành Đề thi &amp; Cắt hình 300 DPI
+                </button>
+                <details class="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20">
+                  <summary class="px-3 py-2 text-[11px] font-extrabold text-teal-800 dark:text-teal-200 cursor-pointer select-none flex items-center justify-between">
+                    <span>+ Hoặc tạo Đề / Bài học mới từ PDF này</span>
+                    <span class="text-[10px] font-semibold text-teal-600 dark:text-teal-400">Mở rộng</span>
+                  </summary>
+                  <div class="px-3 pb-3 pt-1.5 space-y-2 border-t border-teal-200/70 dark:border-teal-800/70">
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <select id="selNewGrade" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold">
+                        <option value="mock">Kho Đề Thi Thử 2027</option>
+                        <option value="12">Lớp 12</option>
+                        <option value="11">Lớp 11</option>
+                        <option value="10">Lớp 10</option>
+                      </select>
+                      <input id="inpNewBadge" type="text" placeholder="Mã đề (VD: 2027)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold" />
+                    </div>
+                    <input id="inpNewChapterTitle" type="text" placeholder="Tên chương mới hoặc Sở/Trường (tùy chọn)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold" />
+                    <input id="inpNewLessonTitle" type="text" placeholder="Tên đề mới (để trống tự lấy tên file PDF)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold" />
+                    <select id="selPdfImportMode" class="w-full px-2.5 py-1.5 rounded-lg border border-teal-300 dark:border-teal-700 bg-white dark:bg-slate-900 text-xs font-bold text-teal-800 dark:text-teal-200">
+                      <option value="exam">Tách Đề thi / Bài tập (3 phần + cắt hình)</option>
+                      <option value="theory">Tách Lý thuyết &amp; Slide trình chiếu</option>
+                    </select>
+                    <button id="btnAddNewLesson" type="button" class="w-full py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold shadow-sm">+ Tạo mục mới &amp; Chạy tách PDF</button>
+                  </div>
+                </details>
               </div>
 
-              <!-- Bước 2: Khu vực chọn & chạy PDF siêu gọn -->
-              <div class="p-3 rounded-xl border border-dashed border-indigo-300 dark:border-indigo-700 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-2">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <label class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold cursor-pointer shadow-sm transition">
-                    <i data-lucide="upload" class="w-3.5 h-3.5"></i> Chọn tệp PDF
-                    <input id="inpPdfFile" type="file" accept=".pdf" class="hidden" />
-                  </label>
-                  <button id="btnRunPdfConvert" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition">
-                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Tách đề &amp; Cắt hình
-                  </button>
+              <!-- Bước 3: Xuất nhanh LaTeX / Word sạch -->
+              <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                <div class="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">Bước 3: Xuất nhanh đề đang chọn</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button id="btnQuickExportTexStudio" type="button" class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-extrabold transition">Tải LaTeX (.tex)</button>
+                  <button id="btnQuickExportWordStudio" type="button" class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-extrabold transition">Tải Word sạch (.doc)</button>
                 </div>
-                <div id="pdfIdbStatus" class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">Chưa chọn tệp PDF</div>
-                <div id="pdfConvertStatus" class="hidden px-2.5 py-2 rounded-lg bg-white/90 dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"></div>
               </div>
 
-              <!-- Cấu hình API & Gmail gom gọn trong ngăn đóng mở -->
+              <!-- Cấu hình API & Gmail gom gọn -->
               <details ${state.settings.geminiApiKey ? '' : 'open'} class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40">
                 <summary class="px-3 py-2 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 cursor-pointer select-none flex items-center justify-between">
                   <span>Cài đặt Gemini API Key, Google Sheets &amp; Gmail</span>
-                  <span class="text-[10px] font-semibold text-slate-400">Nhấn để mở/thu gọn</span>
+                  <span class="text-[10px] font-semibold text-slate-400">Mở/thu gọn</span>
                 </summary>
                 <div class="px-3 pb-3 pt-1 space-y-2 border-t border-slate-200/80 dark:border-slate-700/80">
                   <div>
@@ -7505,28 +7834,6 @@ function renderAdminView() {
                 </div>
               </details>
             </div>
-
-            <!-- Add New Lesson / Chapter Tool -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
-              <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="folder-plus" class="w-4 h-4 text-teal-600"></i> Thêm Bài Học / Đề Mới (Tự chạy PDF đã chọn)</h3>
-              <div class="grid grid-cols-2 gap-2">
-                <select id="selNewGrade" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                  <option value="mock">Kho Đề Thi Thử 2027</option>
-                  <option value="12">Lớp 12</option>
-                  <option value="11">Lớp 11</option>
-                  <option value="10">Lớp 10</option>
-                </select>
-                <input id="inpNewBadge" type="text" placeholder="Mã đề / Nhãn (VD: 2027)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
-              </div>
-              <input id="inpNewChapterTitle" type="text" placeholder="Tên chương mới hoặc Sở/Trường (để trống nếu không đổi)" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
-              <input id="inpNewLessonTitle" type="text" placeholder="Tên bài học hoặc tên đề mới (để trống tự lấy tên file PDF)" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
-              <select id="selPdfImportMode" class="w-full px-3 py-2 rounded-xl border border-teal-300 dark:border-teal-700 bg-teal-50/50 dark:bg-teal-950/30 text-xs font-bold text-teal-800 dark:text-teal-200">
-                <option value="exam">Chế độ PDF: Đề thi / Bài tập (tách câu hỏi + gắn ID ex.sty + cắt hình)</option>
-                <option value="theory">Chế độ PDF: Lý thuyết &amp; Ví dụ (tự tạo Bài giảng + Slide trình chiếu)</option>
-              </select>
-              <button id="btnAddNewLesson" type="button" class="w-full py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold shadow">+ Thêm vào Chương trình &amp; Chạy tách PDF</button>
-            </div>
-
           </div>
 
           <!-- Right Column -->
@@ -8673,8 +8980,22 @@ function renderAdminView() {
       });
       const inpClsLive = document.getElementById('inpExamClass');
       if (inpClsLive) inpClsLive.addEventListener('input', (e) => { if (state.examState) state.examState.studentClass = e.target.value; });
+      const __isValidStudentEmail = (em) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(em || '').trim());
       const inpMailLive = document.getElementById('inpExamEmail');
-      if (inpMailLive) inpMailLive.addEventListener('input', (e) => { if (state.examState) state.examState.studentEmail = e.target.value; });
+      if (inpMailLive) inpMailLive.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        if (state.examState) { state.examState.studentEmail = val; state.examState.lobbyError = ''; }
+        const mailErr = document.getElementById('examEmailErr');
+        const errBox = document.getElementById('examLobbyErrorBox');
+        if (errBox) errBox.classList.add('hidden');
+        if (!val || !__isValidStudentEmail(val)) {
+          inpMailLive.classList.add('ring-2', 'ring-rose-500', 'border-rose-500');
+          if (mailErr) { mailErr.textContent = 'Nhập đúng định dạng Email (VD: hocsinh@gmail.com)'; mailErr.classList.remove('hidden'); }
+        } else {
+          inpMailLive.classList.remove('ring-2', 'ring-rose-500', 'border-rose-500');
+          if (mailErr) { mailErr.textContent = ''; mailErr.classList.add('hidden'); }
+        }
+      });
       const chkHonLive = document.getElementById('chkExamHonor');
       if (chkHonLive) chkHonLive.addEventListener('change', (e) => {
         if (state.examState) {
@@ -8701,6 +9022,16 @@ function renderAdminView() {
           if (state.examState) state.examState.lobbyError = msg;
           if (errBox) { errBox.textContent = msg; errBox.classList.remove('hidden'); }
           if (nameEl) { nameEl.classList.add('ring-2', 'ring-rose-500', 'border-rose-500'); nameEl.focus(); nameEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+          showToast(msg, 'warning');
+          return;
+        }
+        if (!email || !__isValidStudentEmail(email)) {
+          const msg = 'Vui lòng nhập đúng định dạng Email / Gmail hợp lệ (VD: hocsinh@gmail.com) trước khi vào thi!';
+          if (state.examState) state.examState.lobbyError = msg;
+          const mailErr = document.getElementById('examEmailErr');
+          if (mailErr) { mailErr.textContent = 'Email chưa hợp lệ (không để trống, không dấu cách, phải có @ và tên miền).'; mailErr.classList.remove('hidden'); }
+          if (errBox) { errBox.textContent = msg; errBox.classList.remove('hidden'); }
+          if (emailEl) { emailEl.classList.add('ring-2', 'ring-rose-500', 'border-rose-500'); emailEl.focus(); emailEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
           showToast(msg, 'warning');
           return;
         }
@@ -9972,6 +10303,7 @@ function renderAdminView() {
       document.querySelectorAll('.js-admin-pick-target').forEach(btn => {
         btn.addEventListener('click', () => {
           state.adminSelectedTarget = btn.dataset.pickTarget;
+          state.adminSubTab = 'studio';
           state.adminSelectedQIdx = 0;
           renderApp();
         });
@@ -10067,9 +10399,15 @@ function renderAdminView() {
         showToast('Đã lưu đường dẫn Webhook Google Sheets / Gmail', 'success');
       });
 
+      const __isValidEmail = (em) => !em || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em);
       const inpTE = document.getElementById('inpTeacherEmail');
       if (inpTE) inpTE.addEventListener('change', (e) => {
-        state.settings.teacherEmail = e.target.value.trim();
+        const v = e.target.value.trim();
+        if (!__isValidEmail(v)) {
+          showToast('Định dạng Gmail giáo viên chưa hợp lệ (VD: giaovien@gmail.com)', 'warning');
+          return;
+        }
+        state.settings.teacherEmail = v;
         safeSet(STORAGE_KEYS.SETTINGS, state.settings);
         showToast('Đã lưu Gmail giáo viên nhận thông báo điểm & nhận xét', 'success');
       });
@@ -10080,6 +10418,10 @@ function renderAdminView() {
         const te = (document.getElementById('inpTeacherEmail')?.value || '').trim();
         if (!u || !u.startsWith('https://script.google.com/')) {
           showToast('Vui lòng dán đúng link Web App Apps Script (bắt đầu bằng https://script.google.com/.../exec)', 'warning');
+          return;
+        }
+        if (te && !__isValidEmail(te)) {
+          showToast('Định dạng Gmail giáo viên chưa hợp lệ — vui lòng kiểm tra lại trước khi gửi thử', 'warning');
           return;
         }
         state.settings.webhookUrl = u;
@@ -11149,6 +11491,20 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
         });
       }
 
+      document.getElementById('btnQuickExportTexStudio')?.addEventListener('click', () => {
+        document.getElementById('btnExportTex')?.click();
+      });
+      document.getElementById('btnQuickExportWordStudio')?.addEventListener('click', () => {
+        if (!target || !target.isMock) {
+          showToast('Hãy chọn một Đề Thi Thử để tải Word sạch không LaTeX', 'info');
+          return;
+        }
+        if (typeof exportMultiExamsToWordDoc === 'function') {
+          exportMultiExamsToWordDoc([target.exam]);
+        } else {
+          showToast('Đang chuẩn bị bản xuất Word sạch...', 'info');
+        }
+      });
       document.getElementById('btnExportTex')?.addEventListener('click', () => {
         if (!target) { showToast('Chưa có đề hoặc bài học nào để xuất LaTeX', 'warning'); return; }
         const titleText = target.isMock ? `${target.exam.title} (Mã đề ${target.exam.examCode})` : target.lesson.title;
@@ -11260,13 +11616,36 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
             `- Tổng điểm: ${fmtVnNum(r.score || 0, 2)} / 10,00 (P1: ${fmtVnNum(r.p1 || 0, 2)}đ, P2: ${fmtVnNum(r.p2 || 0, 2)}đ, P3: ${fmtVnNum(r.p3 || 0, 2)}đ)`,
             `- Xếp loại: ${r.rank || computeResultRank(r.score)}`,
             r.weakTopicsText ? `- Chuyên đề cần củng cố: ${r.weakTopicsText}` : '',
+            (r.wrongSummaryText && r.wrongSummaryText !== 'Đúng toàn bộ') ? `- Câu cần xem lại: ${r.wrongSummaryText}` : '',
             r.teacherComment ? `- Nhận xét: ${r.teacherComment}` : ''
           ].filter(Boolean).join('\n');
+          const qColsArr = Array.isArray(r.qCols) ? r.qCols : [];
+          const renderStrip = (title, items, startIdx) => {
+            if (!items.length) return '';
+            return `<div class="space-y-1"><div class="text-[10px] font-extrabold uppercase text-slate-500">${title}</div><div class="flex flex-wrap gap-1.5">${items.map((cell, ci) => {
+              const s = String(cell || '');
+              const isOk = s.includes('(Đ)');
+              const isPartial = !isOk && title.includes('Phần II') && (s.includes('Đ') || s.includes('S')) && !s.includes('----');
+              const clsCol = isOk ? 'bg-emerald-100 dark:bg-emerald-950/60 border-emerald-300 text-emerald-700 dark:text-emerald-300' : (isPartial ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 text-amber-800 dark:text-amber-300' : 'bg-rose-100 dark:bg-rose-950/60 border-rose-300 text-rose-700 dark:text-rose-300');
+              return `<span title="${escapeHtml(s || 'Chưa trả lời')}" class="px-2 py-1 rounded-lg border text-[11px] font-black ${clsCol}">C${startIdx + ci} ${isOk ? '✓' : (isPartial ? '~' : '✕')}</span>`;
+            }).join('')}</div></div>`;
+          };
+          const grid22Html = qColsArr.length ? `
+            <div class="mb-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">Lưới trực quan câu Đúng / Sai (${qColsArr.length} câu)</span>
+                <span class="text-[10px] font-bold text-slate-500">Xanh: Đúng | Vàng: Đúng một phần | Đỏ: Sai (rê chuột xem đáp án)</span>
+              </div>
+              ${renderStrip('Phần I (Câu 1–12)', qColsArr.slice(0, 12), 1)}
+              ${renderStrip('Phần II (Câu 1–4)', qColsArr.slice(12, 16), 1)}
+              ${renderStrip('Phần III (Câu 1–6)', qColsArr.slice(16, 22), 1)}
+            </div>
+          ` : '';
           const copyBar = `<div class="mb-3 flex justify-end"><button id="btnCopyParentFeedback" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Sao chép nhận xét gửi Phụ huynh / Zalo</button></div>`;
           if (r.diagnostic) {
-            bodyEl.innerHTML = copyBar + renderDiagnosticCardHtml(r.diagnostic, true);
+            bodyEl.innerHTML = copyBar + grid22Html + renderDiagnosticCardHtml(r.diagnostic, true);
           } else {
-            bodyEl.innerHTML = copyBar + `<div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 space-y-2"><div class="font-bold">${escapeHtml(r.teacherComment || 'Lượt thi cũ chưa lưu chi tiết từng chuyên đề.')}</div><div class="text-xs text-slate-500">Trạng thái: ${escapeHtml(r.status || 'Hoàn thành')}</div></div>`;
+            bodyEl.innerHTML = copyBar + grid22Html + `<div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 space-y-2"><div class="font-bold">${escapeHtml(r.teacherComment || 'Lượt thi cũ chưa lưu chi tiết từng chuyên đề.')}</div><div class="text-xs text-slate-500">Trạng thái: ${escapeHtml(r.status || 'Hoàn thành')}</div></div>`;
           }
           document.getElementById('btnCopyParentFeedback')?.addEventListener('click', () => {
             if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -11402,10 +11781,10 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
     window.addEventListener('DOMContentLoaded', async () => {
       const idbResultsBackup = await loadFromIdbStore('portal_state', 'RESULTS_BACKUP');
         if (Array.isArray(idbResultsBackup) && idbResultsBackup.length > 0) {
-          const seenR = new Set((state.results || []).map(r => `${r.time}|${r.student}|${r.examCode}|${Number(r.score || 0).toFixed(2)}`));
+          const seenR = new Set((state.results || []).map(r => buildResultDedupKey(r)));
           let restoredR = 0;
           idbResultsBackup.forEach(r => {
-            const k = `${r.time}|${r.student}|${r.examCode}|${Number(r.score || 0).toFixed(2)}`;
+            const k = buildResultDedupKey(r);
             if (!seenR.has(k)) { seenR.add(k); state.results.push(r); restoredR++; }
           });
           if (restoredR > 0) renderApp();

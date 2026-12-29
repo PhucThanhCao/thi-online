@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TOÁN HỌC THPT 2027 (v13) — TechMathEdu (www.techmathedu.com)</title>
+  <title>TOÁN HỌC THPT 2027 (v15) — TechMathEdu (www.techmathedu.com)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -298,31 +298,25 @@
       pointer-events: none;
     }
 
-    /* === V8 Pedagogical Math Presentation Studio === */
+    /* === Clean Student-First Math Presentation Mode (v15) === */
     @keyframes tmeStepSlideIn {
-      from { opacity: 0; transform: translateY(14px) scale(0.99); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
     }
     .tme-slide-step-active {
-      animation: tmeStepSlideIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      animation: tmeStepSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
     .tme-slide-step-past {
-      opacity: 0.72;
-      transition: opacity 0.25s ease, transform 0.25s ease;
-    }
-    .tme-slide-step-past:hover {
-      opacity: 0.96;
+      opacity: 1;
+      transition: opacity 0.2s ease;
     }
     .tme-slide-projector-text {
-      font-size: clamp(1.12rem, 1.85vw, 1.72rem);
-      line-height: 1.65;
+      font-size: clamp(1.02rem, 1.35vw, 1.24rem);
+      line-height: 1.72;
     }
     .tme-slide-dock {
-      opacity: 0.88;
-      transition: opacity 0.22s ease, transform 0.22s ease;
-    }
-    .tme-slide-dock:hover, .tme-slide-dock:focus-within {
       opacity: 1;
+      transition: background-color 0.2s ease;
     }
     .tme-wb-grid {
       background-image: linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px),
@@ -2234,10 +2228,12 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       customPracticeLesson: null,
       slideIdx: 0,
       slideRevealStep: 1,
+      slideStepMode: false, // false = Hiện hết (mặc định dễ học), true = Mở từng bước
+      slideToolsOpen: false, // Thu gọn công cụ giáo viên để giao diện gọn gàng
       slideTool: 'none',
       slidePenColor: '#e11d48',
       slidePenWidth: 3.5,
-      slideTheme: 'dark', // 'dark' | 'light'
+      slideTheme: 'light', // 'light' | 'dark'
       practiceState: { answers: {}, checked: {}, wrongOnly: false },
       examState: null,
       logoTaps: 0,
@@ -2634,11 +2630,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         e.preventDefault();
         openAdminPinGate();
       }
-      if (state.activeView === 'slides') {
-        if (e.key === 'ArrowRight') nextSlide();
-        if (e.key === 'ArrowLeft') prevSlide();
-        if (e.key === 'Escape') { exitFullscreenSafe(); state.activeView = 'hub'; renderApp(); }
-      }
+
     });
 
     function getEffectiveAntiCheatMode() {
@@ -3833,22 +3825,18 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
     function buildPedagogicalSlidesForLesson(info) {
       const lesson = info && info.lesson ? info.lesson : {};
+      const lec = lesson.lecture || {};
       const rawSlides = (Array.isArray(lesson.slides) && lesson.slides.length)
         ? lesson.slides
-        : [{ title: lesson.title || 'Bài giảng Toán THPT', subtitle: info.chapterTitle || '', bullets: [lesson.lecture?.overview || ''], figure: '' }];
+        : [{ title: lesson.title || 'Bài giảng Toán THPT', subtitle: info.chapterTitle || '', bullets: [lec.overview || ''], figure: lec.figure || '' }];
 
       const splitIntoSteps = (arr) => {
         const out = [];
         (arr || []).forEach(item => {
           const txt = String(item || '').trim();
           if (!txt) return;
-          // Split multi-line items or very long paragraphs (>220 chars) cleanly without breaking LaTeX $...$
           if (txt.includes('\n')) {
             txt.split(/\n+/).map(s => s.trim()).filter(Boolean).forEach(s => out.push(s));
-          } else if (txt.length > 230 && !txt.includes('\\begin{')) {
-            const parts = txt.split(/(?<=[.;?!])\s+(?=[A-ZĐÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ])/).filter(Boolean);
-            if (parts.length > 1) parts.forEach(p => out.push(p.trim()));
-            else out.push(txt);
           } else {
             out.push(txt);
           }
@@ -3856,30 +3844,55 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         return out;
       };
 
+      const cleanSubtitle = (sub, kind) => {
+        const s = String(sub || '').trim();
+        if (!s || /bút vẽ|bảng trắng|laser/i.test(s)) {
+          if (kind === 'example') return 'Theo dõi từng bước giải mẫu để nắm chắc phương pháp';
+          if (kind === 'formula') return 'Ghi nhớ công thức cốt lõi và điều kiện áp dụng';
+          return 'Tóm tắt trọng tâm bài học dễ hiểu, dễ nhớ';
+        }
+        return s;
+      };
+
       const slides = rawSlides.map((s, si) => {
         const steps = splitIntoSteps(s.bullets || []);
-        const isFormula = /công thức|định nghĩa|định lí|định lý|tính chất|quy tắc/i.test(String(s.title || '') + ' ' + String(s.subtitle || ''));
+        const titleStr = String(s.title || `Mục ${si + 1}`);
+        const isExample = /ví dụ|vận dụng|bài tập mẫu/i.test(titleStr);
+        const isFormula = /công thức|định nghĩa|định lí|định lý|tính chất|quy tắc/i.test(titleStr + ' ' + String(s.subtitle || ''));
+        const kind = s.kind || (isExample ? 'example' : (si === 0 ? 'intro' : (isFormula ? 'formula' : 'concept')));
+
+        // On intro slide, append concise key points from lecture if not duplicated
+        if (si === 0 && Array.isArray(lec.keyPoints)) {
+          lec.keyPoints.forEach(kp => {
+            const kTxt = String(kp || '').trim();
+            if (!kTxt) return;
+            if (/^Công thức cốt lõi:/i.test(kTxt) && steps.some(x => /Công thức nền tảng:/i.test(x))) return;
+            if (!steps.some(x => x.includes(kTxt.slice(0, 28)))) steps.push(kTxt);
+          });
+        }
+
         return {
-          title: s.title || `Slide ${si + 1}`,
-          subtitle: s.subtitle || '',
+          title: titleStr,
+          subtitle: cleanSubtitle(s.subtitle, kind),
           steps: steps.length ? steps : ['Nội dung đang được cập nhật'],
-          figure: s.figure || '',
-          kind: s.kind || (si === 0 ? 'intro' : (isFormula ? 'formula' : 'concept')),
+          figure: s.figure || (si === 0 ? (lec.figure || '') : ''),
+          kind,
           quiz: s.quiz || null
         };
       });
 
-      // Auto-enrich with lesson interactive quick-check slide if lesson has MCQ questions and no quiz slide yet
-      const mcqs = (lesson.questions || []).filter(q => q && q.type === 'mcq' && q.options);
+      // Auto-enrich with an interactive quick-check slide from lesson.practice or lesson.questions
+      const qPool = Array.isArray(lesson.practice) && lesson.practice.length
+        ? lesson.practice
+        : (Array.isArray(lesson.questions) ? lesson.questions : []);
+      const mcqs = qPool.filter(q => q && q.type === 'mcq' && q.options);
       if (mcqs.length && !slides.some(s => s.kind === 'quiz')) {
         const q = mcqs[0];
         slides.push({
-          title: 'Kiểm tra nhanh tại lớp',
-          subtitle: 'Học sinh thảo luận và chọn phương án đúng trước khi mở lời giải',
+          title: 'Kiểm tra nhanh hiểu bài',
+          subtitle: 'Chọn một đáp án bên dưới để tự kiểm tra và xem lời giải ngay',
           steps: [
-            `Đề bài: ${q.question || q.stem || ''}`,
-            `Đáp án đúng: ${q.answer || 'A'}`,
-            q.solution ? `Lời giải chi tiết: ${q.solution}` : 'Giáo viên chốt phương pháp giải nhanh trên bảng phụ.'
+            q.question || q.stem || ''
           ],
           figure: q.image || '',
           kind: 'quiz',
@@ -3896,9 +3909,12 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       const idx = Math.max(0, Math.min(slides.length - 1, state.slideIdx || 0));
       const slide = slides[idx];
       const totalSteps = slide.steps.length;
-      if (typeof state.slideRevealStep !== 'number') state.slideRevealStep = 0;
-      const curStep = Math.max(0, Math.min(totalSteps, state.slideRevealStep));
-      const isLightSlide = state.slideTheme === 'light';
+      const stepMode = !!state.slideStepMode;
+      const curStep = stepMode
+        ? Math.max(1, Math.min(totalSteps, typeof state.slideRevealStep === 'number' && state.slideRevealStep > 0 ? state.slideRevealStep : 1))
+        : totalSteps;
+      const isDark = state.slideTheme === 'dark';
+      const toolsOpen = !!state.slideToolsOpen;
       const splitWb = !!state.slideSplitWb;
       const wbBg = state.slideWbBg || 'white';
       const isBlackout = !!state.slideBlackout;
@@ -3910,29 +3926,67 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       const timerText = `${String(Math.floor(timerSec / 60)).padStart(2, '0')}:${String(timerSec % 60).padStart(2, '0')}`;
       const hasFig = !!(slide.figure && String(slide.figure).trim());
       const quizPicked = state.slideQuizPicked && state.slideQuizPicked[idx];
+      const quizShowSol = !!(quizPicked || (state.slideQuizSolOpen && state.slideQuizSolOpen[idx]));
+      const isLastSlide = idx >= slides.length - 1;
 
-      const classifyStepStyle = (stepText, si) => {
-        const isCurrent = (si === curStep - 1);
-        const isHint = /^gợi ý|^nhận dạng|^phân tích|^mẹo/i.test(stepText);
-        const isFinal = /^chốt|^lưu ý|^kết luận|^bẫy|^đáp án/i.test(stepText) || (si === totalSteps - 1 && totalSteps >= 3);
-        const baseCls = isCurrent
-          ? 'tme-slide-step-active ring-2 ring-amber-400/90 shadow-lg'
-          : 'tme-slide-step-past';
-        if (isHint) {
+      const kindMeta = {
+        intro: { label: 'Kiến thức trọng tâm', pill: isDark ? 'bg-teal-500/20 text-teal-300 border-teal-400/30' : 'bg-teal-50 text-teal-700 border-teal-200' },
+        formula: { label: 'Công thức cần nhớ', pill: isDark ? 'bg-sky-500/20 text-sky-300 border-sky-400/30' : 'bg-sky-50 text-sky-700 border-sky-200' },
+        example: { label: 'Ví dụ minh họa', pill: isDark ? 'bg-indigo-500/20 text-indigo-300 border-indigo-400/30' : 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+        quiz: { label: 'Tự kiểm tra nhanh', pill: isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+        concept: { label: 'Nội dung bài học', pill: isDark ? 'bg-sky-500/20 text-sky-300 border-sky-400/30' : 'bg-sky-50 text-sky-700 border-sky-200' }
+      }[slide.kind] || { label: 'Nội dung bài học', pill: isDark ? 'bg-sky-500/20 text-sky-300 border-sky-400/30' : 'bg-sky-50 text-sky-700 border-sky-200' };
+
+      const classifyStepBlock = (stepText, si) => {
+        const isFormulaLine = /^(công thức|định nghĩa|định lí|định lý|tính chất|quy tắc)/i.test(stepText);
+        const isHint = /^(gợi ý|nhận dạng|phân tích|mẹo)/i.test(stepText);
+        const isNote = /^(trọng tâm|định hướng|chốt|lưu ý|kết luận|bẫy|đáp án)/i.test(stepText);
+        const isExampleStem = (slide.kind === 'example' && si === 0);
+
+        if (isExampleStem) {
           return {
-            tag: 'Gợi ý tư duy',
-            cls: `${baseCls} ${isLightSlide ? 'bg-amber-50 border-amber-300 text-amber-950' : 'bg-amber-950/45 border-amber-500/60 text-amber-100'}`
+            kind: 'callout',
+            label: 'Đề bài mẫu',
+            boxCls: isDark
+              ? 'border-l-4 border-indigo-400 bg-indigo-950/40 text-slate-100'
+              : 'border-l-4 border-indigo-500 bg-indigo-50/75 text-slate-900',
+            lblCls: isDark ? 'text-indigo-300' : 'text-indigo-700'
           };
         }
-        if (isFinal) {
+        if (isFormulaLine) {
           return {
-            tag: 'Chốt trọng tâm',
-            cls: `${baseCls} ${isLightSlide ? 'bg-emerald-50 border-emerald-300 text-emerald-950' : 'bg-emerald-950/45 border-emerald-500/60 text-emerald-100'}`
+            kind: 'callout',
+            label: 'Công thức trọng tâm',
+            boxCls: isDark
+              ? 'border-l-4 border-sky-400 bg-sky-950/40 text-slate-100'
+              : 'border-l-4 border-sky-500 bg-sky-50/80 text-slate-900',
+            lblCls: isDark ? 'text-sky-300' : 'text-sky-700'
+          };
+        }
+        if (isHint) {
+          return {
+            kind: 'callout',
+            label: 'Gợi ý tư duy',
+            boxCls: isDark
+              ? 'border-l-4 border-amber-400 bg-amber-950/35 text-amber-50'
+              : 'border-l-4 border-amber-400 bg-amber-50/80 text-slate-900',
+            lblCls: isDark ? 'text-amber-300' : 'text-amber-700'
+          };
+        }
+        if (isNote) {
+          return {
+            kind: 'callout',
+            label: 'Ghi nhớ',
+            boxCls: isDark
+              ? 'border-l-4 border-emerald-400 bg-emerald-950/35 text-emerald-50'
+              : 'border-l-4 border-emerald-500 bg-emerald-50/80 text-slate-900',
+            lblCls: isDark ? 'text-emerald-300' : 'text-emerald-700'
           };
         }
         return {
-          tag: `Nhịp ${si + 1}`,
-          cls: `${baseCls} ${isLightSlide ? 'bg-white border-slate-200 text-slate-900' : 'bg-slate-900/75 border-sky-500/40 text-slate-100'}`
+          kind: 'row',
+          num: slide.kind === 'example' ? si : (si + 1),
+          boxCls: isDark ? 'text-slate-100' : 'text-slate-800'
         };
       };
 
@@ -3940,118 +3994,201 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         ? 'bg-[#0f2922] text-white'
         : (wbBg === 'grid' ? 'bg-white text-slate-900 tme-wb-grid' : (wbBg === 'oxy' ? 'bg-white text-slate-900 tme-wb-oxy' : 'bg-white text-slate-900'));
 
+      const topBtnCls = isDark
+        ? 'h-8 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 transition'
+        : 'h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition';
+
+      const toolBtnCls = (active, activeCls) => active
+        ? `h-7 px-2.5 rounded-lg text-[11px] font-bold transition ${activeCls}`
+        : (isDark
+            ? 'h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] font-semibold transition'
+            : 'h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition');
+
       return `
-        <div class="fixed inset-0 z-50 ${isLightSlide ? 'bg-[#f8fafc] text-slate-900' : 'bg-[#07142e] text-white'} flex flex-col select-none">
-          <!-- Slim Top Progress Hairline + Minimal Corner Info -->
-          <div class="w-full h-1.5 ${isLightSlide ? 'bg-slate-200' : 'bg-slate-800'} overflow-hidden shrink-0">
-            <div class="h-full bg-gradient-to-r from-sky-500 via-brand-600 to-amber-400 transition-all duration-300" style="width:${Math.round(((idx + 1) / Math.max(1, slides.length)) * 100)}%"></div>
+        <div class="fixed inset-0 z-50 ${isDark ? 'bg-[#0b1528] text-slate-100' : 'bg-[#f4f7fb] text-slate-800'} flex flex-col">
+          <!-- Thin Progress Line -->
+          <div class="w-full h-1 ${isDark ? 'bg-slate-800' : 'bg-slate-200/80'} overflow-hidden shrink-0">
+            <div class="h-full bg-gradient-to-r from-teal-500 via-sky-500 to-indigo-500 transition-all duration-300" style="width:${Math.round(((idx + 1) / Math.max(1, slides.length)) * 100)}%"></div>
           </div>
 
-          <div class="px-4 sm:px-6 py-2 flex items-center justify-between gap-3 shrink-0 ${isLightSlide ? 'bg-white/90 border-slate-200' : 'bg-[#091b3d]/90 border-white/10'} border-b backdrop-blur">
+          <!-- Clean Single-Row Top Bar -->
+          <header class="px-3 sm:px-6 h-13 py-2 flex items-center justify-between gap-3 shrink-0 ${isDark ? 'bg-[#0f1d36]/95 border-slate-800' : 'bg-white/95 border-slate-200/90'} border-b backdrop-blur">
             <div class="flex items-center gap-2.5 min-w-0">
-              <button id="btnExitSlides" type="button" class="px-3 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 hover:bg-slate-200 text-slate-800' : 'bg-white/10 hover:bg-white/20 text-white'} text-xs font-extrabold flex items-center gap-1 shrink-0">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i> Thoát
+              <button id="btnExitSlides" type="button" class="${topBtnCls} shrink-0">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                <span>Quay lại</span>
               </button>
-              <span class="px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-400/40 text-amber-500 dark:text-amber-300 text-[11px] font-black shrink-0">Slide ${idx + 1}/${slides.length}</span>
-              <span class="text-xs sm:text-sm font-extrabold truncate ${isLightSlide ? 'text-slate-700' : 'text-sky-200'}">${escapeHtml(info.lesson.title)}</span>
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold shrink-0 ${isDark ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-50 text-sky-700 border border-sky-200/80'}">${idx + 1} / ${slides.length}</span>
+              <span class="text-xs sm:text-sm font-bold truncate ${isDark ? 'text-slate-200' : 'text-slate-700'}">${escapeHtml(info.lesson.badge)}: ${escapeHtml(info.lesson.title)}</span>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
-              <!-- Think-Time Countdown Pill -->
-              <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl ${timerSec > 0 && timerSec <= 10 ? 'bg-rose-600 text-white animate-pulse' : (isLightSlide ? 'bg-slate-100 text-slate-800 border border-slate-200' : 'bg-white/10 text-white border border-white/15')} text-xs font-extrabold">
-                <span class="font-mono tabular-nums">${timerText}</span>
-                <button type="button" data-tsec="30" class="js-slide-timer-preset px-1.5 py-0.5 rounded bg-sky-600/80 hover:bg-sky-500 text-white text-[10px]">30s</button>
-                <button type="button" data-tsec="60" class="js-slide-timer-preset px-1.5 py-0.5 rounded bg-sky-600/80 hover:bg-sky-500 text-white text-[10px]">60s</button>
-                <button type="button" data-tsec="120" class="js-slide-timer-preset px-1.5 py-0.5 rounded bg-sky-600/80 hover:bg-sky-500 text-white text-[10px]">2p</button>
-                <button id="btnSlideTimerToggle" type="button" class="px-1.5 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black">${timerRunning ? 'Dừng' : 'Chạy'}</button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btnSlideGridToggle" type="button" class="${showGrid ? 'h-8 px-2.5 rounded-lg bg-sky-600 text-white text-xs font-bold inline-flex items-center gap-1.5' : topBtnCls}" title="Mục lục các mục bài học (G)">
+                <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Mục lục</span>
+              </button>
+              <button id="btnSlideThemeToggle" type="button" class="${topBtnCls}" title="Đổi nền Sáng / Tối">
+                <i data-lucide="${isDark ? 'sun' : 'moon'}" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">${isDark ? 'Nền sáng' : 'Nền tối'}</span>
+              </button>
+              <button id="btnSlideToolsToggle" type="button" class="${toolsOpen || splitWb ? 'h-8 px-2.5 rounded-lg bg-indigo-600 text-white text-xs font-bold inline-flex items-center gap-1.5' : topBtnCls}" title="Bảng nháp, bút ghi chú và đồng hồ">
+                <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Công cụ</span>
+              </button>
+              <button id="btnSlideFullscreen" type="button" class="${topBtnCls}" title="Toàn màn hình (F)">
+                <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </header>
+
+          <!-- Optional Collapsible Tools Strip (Hidden by default for a calm student experience) -->
+          ${toolsOpen ? `
+            <div class="px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 border-b ${isDark ? 'bg-[#0c182e] border-slate-800' : 'bg-slate-50 border-slate-200'}">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button id="btnSlideSplitWb" type="button" class="${toolBtnCls(splitWb, 'bg-emerald-600 text-white')}" title="Mở bảng nháp bên cạnh (W)">Bảng nháp (W)</button>
+                <button id="btnSlideToolPen" type="button" class="${toolBtnCls(state.slideTool === 'pen', 'bg-rose-600 text-white')}">Bút (P)</button>
+                <button id="btnSlideToolHighlight" type="button" class="${toolBtnCls(state.slideTool === 'highlighter', 'bg-amber-400 text-slate-950')}">Dạ quang (H)</button>
+                <button id="btnSlideToolLaser" type="button" class="${toolBtnCls(state.slideTool === 'laser', 'bg-red-600 text-white')}">Laser (L)</button>
+                <button id="btnSlideToolEraser" type="button" class="${toolBtnCls(state.slideTool === 'eraser', 'bg-indigo-600 text-white')}">Tẩy (E)</button>
+                <div class="flex items-center gap-1 px-2 h-7 rounded-lg ${isDark ? 'bg-white/10' : 'bg-white border border-slate-200'}">
+                  ${[['#e11d48', 'Đỏ'], ['#2563eb', 'Xanh'], ['#059669', 'Lục'], ['#0f172a', 'Đen']].map(([hex, nm]) => `
+                    <button type="button" data-pen-color="${hex}" title="Màu ${nm}" class="js-pen-color w-3.5 h-3.5 rounded-full border-2 ${state.slidePenColor === hex ? 'border-amber-400 scale-110' : 'border-slate-300'}" style="background:${hex}"></button>
+                  `).join('')}
+                  <input id="inpPenWidth" type="range" min="2" max="10" step="0.5" value="${state.slidePenWidth || 3.5}" class="w-12 accent-sky-600 ml-1" title="Độ dày nét bút" />
+                </div>
+                <button id="btnSlideUndo" type="button" class="${toolBtnCls(false, '')}" title="Hoàn tác (Ctrl+Z)">Hoàn tác</button>
+                <button id="btnSlideClearDraw" type="button" class="${isDark ? 'h-7 px-2 rounded-lg bg-rose-950/60 text-rose-300 text-[11px] font-semibold' : 'h-7 px-2 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-semibold'}">Xóa nét</button>
+                <button id="btnSlideExportPng" type="button" class="h-7 px-2.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold">Lưu bảng</button>
               </div>
-              <button id="btnSlideGridToggle" type="button" class="px-2.5 py-1.5 rounded-xl ${showGrid ? 'bg-indigo-600 text-white' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')} text-xs font-extrabold" title="Lưới Slide (G)">Lưới (G)</button>
-              <button id="btnSlideHelpToggle" type="button" class="px-2.5 py-1.5 rounded-xl ${showHelp ? 'bg-indigo-600 text-white' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')} text-xs font-extrabold" title="Phím tắt (?)">Phím tắt</button>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <div class="flex items-center gap-1 px-2 h-7 rounded-lg ${timerSec > 0 && timerSec <= 10 ? 'bg-rose-600 text-white animate-pulse' : (isDark ? 'bg-white/10 text-slate-100' : 'bg-white border border-slate-200 text-slate-700')} text-[11px] font-bold">
+                  <span class="font-mono tabular-nums">${timerText}</span>
+                  <button type="button" data-tsec="30" class="js-slide-timer-preset px-1.5 py-0.5 rounded bg-sky-600 text-white text-[10px]">30s</button>
+                  <button type="button" data-tsec="60" class="js-slide-timer-preset px-1.5 py-0.5 rounded bg-sky-600 text-white text-[10px]">60s</button>
+                  <button id="btnSlideTimerToggle" type="button" class="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold">${timerRunning ? 'Dừng' : 'Chạy'}</button>
+                </div>
+                <button id="btnSlideBlackout" type="button" class="${toolBtnCls(isBlackout, 'bg-amber-400 text-slate-950')}" title="Màn hình nghỉ (B)">Rèm (B)</button>
+                <button id="btnSlideHelpToggle" type="button" class="${toolBtnCls(showHelp, 'bg-indigo-600 text-white')}" title="Phím tắt (?)">Phím tắt</button>
+              </div>
             </div>
-          </div>
+          ` : ''}
 
-          <!-- Main 95% Presentation Stage (Optional Split-Screen with Handwritten Whiteboard) -->
+          <!-- Main Presentation Stage -->
           <div class="relative flex-1 overflow-hidden flex">
-            <!-- Left / Full Slide Stage -->
-            <div id="slideStageWrap" class="relative ${splitWb ? 'w-[56%]' : 'w-full'} h-full overflow-y-auto px-6 sm:px-12 py-6 sm:py-8 flex flex-col justify-start transition-all duration-200">
-              <div class="w-full max-w-6xl mx-auto space-y-5 tme-latex-font">
-                <!-- Slide Title Header (Always Visible at Step 0) -->
-                <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b ${isLightSlide ? 'border-slate-200' : 'border-white/15'}">
-                  <div class="space-y-1">
-                    <div class="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wider ${isLightSlide ? 'text-brand-700' : 'text-amber-300'}">
-                      <span>${slide.kind === 'intro' ? 'Mở đầu bài học' : (slide.kind === 'formula' ? 'Công thức & Định lí trọng tâm' : (slide.kind === 'quiz' ? 'Tương tác nhanh tại lớp' : 'Nội dung bài giảng'))}</span>
-                      <span>—</span>
-                      <span>Nhịp ${curStep}/${totalSteps}</span>
+            <div id="slideStageWrap" class="relative ${splitWb ? 'w-[58%]' : 'w-full'} h-full overflow-y-auto px-4 sm:px-8 py-5 sm:py-8 flex flex-col justify-start transition-all duration-200">
+              <!-- Centered Clean Reading Card -->
+              <article class="w-full max-w-5xl mx-auto rounded-3xl border ${isDark ? 'bg-[#111f38] border-slate-700/70 shadow-2xl' : 'bg-white border-slate-200/90 shadow-[0_10px_32px_rgba(15,23,42,0.06)]'} p-5 sm:p-8 lg:p-10 space-y-6 tme-latex-font">
+                <!-- Slide Title Header -->
+                <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b ${isDark ? 'border-slate-700/70' : 'border-slate-100'}">
+                  <div class="space-y-1.5 min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${kindMeta.pill}">${kindMeta.label}</span>
+                      <span class="text-[11px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}">${escapeHtml(info.grade.label)} — ${escapeHtml(info.chapter.code)}</span>
                     </div>
-                    <h2 class="text-2xl sm:text-4xl font-black tracking-tight leading-snug">${escapeHtml(slide.title)}</h2>
-                    ${slide.subtitle ? `<p class="text-sm sm:text-lg font-medium ${isLightSlide ? 'text-slate-600' : 'text-sky-200/90'}">${escapeHtml(slide.subtitle)}</p>` : ''}
+                    <h2 class="text-xl sm:text-3xl font-extrabold tracking-tight leading-snug ${isDark ? 'text-white' : 'text-[#0f2952]'}">${escapeHtml(slide.title)}</h2>
+                    ${slide.subtitle ? `<p class="text-xs sm:text-sm font-medium ${isDark ? 'text-slate-300' : 'text-slate-500'}">${escapeHtml(slide.subtitle)}</p>` : ''}
                   </div>
                   ${slide.kind === 'formula' ? `
-                    <button id="btnSlideFlashcardToggle" type="button" class="px-3.5 py-2 rounded-xl ${formulaHidden ? 'bg-amber-500 text-slate-950' : 'bg-sky-600 text-white'} text-xs font-extrabold shadow shrink-0">${formulaHidden ? 'Mở công thức (Flashcard)' : 'Che công thức để hỏi HS'}</button>
+                    <button id="btnSlideFlashcardToggle" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition ${formulaHidden ? 'bg-amber-400 text-slate-950' : (isDark ? 'bg-sky-600/80 hover:bg-sky-500 text-white' : 'bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200')}">
+                      ${formulaHidden ? 'Hiện lại công thức' : 'Che công thức để tự nhớ'}
+                    </button>
                   ` : ''}
                 </div>
 
-                <!-- Step 0 Prompt State (Zero Spoilers Until Teacher Advances!) -->
-                ${curStep === 0 ? `
-                  <div id="slideTapToReveal" class="cursor-pointer mt-6 p-8 sm:p-12 rounded-3xl border-2 border-dashed ${isLightSlide ? 'border-sky-300 bg-sky-50/60 hover:bg-sky-50 text-slate-700' : 'border-sky-400/40 bg-white/5 hover:bg-white/10 text-sky-100'} text-center space-y-3 transition">
-                    <div class="text-lg sm:text-2xl font-black">Đã sẵn sàng mở Nhịp 1/${totalSteps}</div>
-                    <p class="text-sm sm:text-base opacity-80">Bấm <b>Space</b>, mũi tên <b>→</b> hoặc nhấp trực tiếp vào đây để mở từng ý cho học sinh theo dõi</p>
-                  </div>
-                ` : `
-                  <div class="${hasFig && !splitWb ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : 'space-y-4'}">
-                    <div class="${hasFig && !splitWb ? 'lg:col-span-7' : ''} space-y-3.5">
+                <!-- Slide Body Content (All items visible by default for effortless learning) -->
+                <div class="${hasFig && !splitWb ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : 'space-y-4'}">
+                  <div class="${hasFig && !splitWb ? 'lg:col-span-7' : ''} space-y-3.5 min-w-0">
+                    ${slide.kind === 'quiz' && slide.quiz ? `
+                      <div class="tme-slide-projector-text leading-relaxed ${isDark ? 'text-slate-100' : 'text-slate-900'} font-medium">
+                        ${formatQuestionStemHtml(slide.quiz.question || slide.quiz.stem || slide.steps[0] || '')}
+                      </div>
+                      ${slide.quiz.options ? `
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                          ${['A', 'B', 'C', 'D'].filter(k => slide.quiz.options[k]).map(k => {
+                            const isPicked = quizPicked === k;
+                            const isRight = String(slide.quiz.answer || '').toUpperCase() === k;
+                            const optCls = quizPicked
+                              ? (isRight
+                                  ? (isDark ? 'bg-emerald-900/60 border-emerald-400 text-emerald-100' : 'bg-emerald-50 border-emerald-500 text-emerald-950')
+                                  : (isPicked
+                                      ? (isDark ? 'bg-rose-900/60 border-rose-400 text-rose-100' : 'bg-rose-50 border-rose-400 text-rose-950')
+                                      : (isDark ? 'bg-slate-800/40 border-slate-700/60 text-slate-400' : 'bg-slate-50/70 border-slate-200/70 text-slate-500')))
+                              : (isDark ? 'bg-slate-800/60 hover:bg-slate-800 border-slate-700 text-slate-100' : 'bg-slate-50/70 hover:bg-sky-50 border-slate-200/90 text-slate-800');
+                            return `
+                              <button type="button" data-squiz="${k}" class="js-slide-quiz-opt text-left px-4 py-3 rounded-2xl border transition flex items-baseline gap-2.5 tme-slide-projector-text ${optCls}">
+                                <span class="font-extrabold shrink-0 ${isDark ? 'text-sky-300' : 'text-sky-700'}">${k}.</span>
+                                <span class="min-w-0">${formatQuestionStemHtml(cleanTrailingPunctuation(slide.quiz.options[k]))}</span>
+                              </button>
+                            `;
+                          }).join('')}
+                        </div>
+                      ` : ''}
+                      <div class="pt-1 flex flex-wrap items-center gap-2">
+                        ${quizPicked ? `
+                          <span class="px-3 py-1 rounded-full text-xs font-extrabold ${String(slide.quiz.answer || '').toUpperCase() === quizPicked ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                            ${String(slide.quiz.answer || '').toUpperCase() === quizPicked ? 'Chính xác! Đáp án đúng là ' + slide.quiz.answer : 'Chưa đúng — Đáp án đúng là ' + slide.quiz.answer}
+                          </span>
+                        ` : `
+                          <button id="btnSlideQuizToggleSol" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold ${isDark ? 'bg-white/10 hover:bg-white/15 text-sky-200' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}">
+                            ${quizShowSol ? 'Ẩn lời giải' : 'Xem gợi ý & lời giải'}
+                          </button>
+                        `}
+                      </div>
+                      ${quizShowSol && slide.quiz.solution ? `
+                        <div class="p-4 rounded-2xl border-l-4 border-emerald-500 ${isDark ? 'bg-emerald-950/35 text-emerald-50' : 'bg-emerald-50/80 text-slate-800'} space-y-1">
+                          <div class="text-xs font-extrabold uppercase tracking-wide ${isDark ? 'text-emerald-300' : 'text-emerald-700'}">Lời giải chi tiết</div>
+                          <div class="tme-slide-projector-text">${formatQuestionStemHtml(slide.quiz.solution)}</div>
+                        </div>
+                      ` : ''}
+                    ` : `
                       ${slide.steps.slice(0, curStep).map((st, si) => {
-                        const meta = classifyStepStyle(st, si);
+                        const meta = classifyStepBlock(st, si);
                         const maskFormula = (slide.kind === 'formula' && formulaHidden);
+                        const animCls = stepMode && si === curStep - 1 ? 'tme-slide-step-active' : '';
+                        if (meta.kind === 'callout') {
+                          return `
+                            <div class="px-4 py-3.5 rounded-r-2xl ${meta.boxCls} ${animCls} tme-slide-projector-text">
+                              <div class="text-[11px] font-extrabold uppercase tracking-wider mb-1 ${meta.lblCls}">${meta.label}</div>
+                              <div class="${maskFormula ? 'blur-md select-none' : ''}">${formatQuestionStemHtml(st)}</div>
+                            </div>
+                          `;
+                        }
                         return `
-                          <div class="p-4 sm:p-5 rounded-2xl border-2 ${meta.cls} tme-slide-projector-text">
-                            <div class="text-[11px] font-black uppercase tracking-wider opacity-75 mb-1.5">${meta.tag}</div>
-                            <div class="${maskFormula ? 'blur-md select-none' : ''}">${formatQuestionStemHtml(st)}</div>
+                          <div class="flex items-start gap-3 py-1.5 ${meta.boxCls} ${animCls} tme-slide-projector-text">
+                            <span class="w-6 h-6 mt-1 rounded-full shrink-0 flex items-center justify-center text-xs font-extrabold ${isDark ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-100 text-sky-800'}">${meta.num}</span>
+                            <div class="min-w-0 flex-1 ${maskFormula ? 'blur-md select-none' : ''}">${formatQuestionStemHtml(st)}</div>
                           </div>
                         `;
                       }).join('')}
 
-                      ${(slide.kind === 'quiz' && slide.quiz && slide.quiz.options) ? `
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                          ${['A', 'B', 'C', 'D'].filter(k => slide.quiz.options[k]).map(k => {
-                            const isPicked = quizPicked === k;
-                            const isRight = String(slide.quiz.answer || '').toUpperCase() === k;
-                            const cls = quizPicked
-                              ? (isRight ? 'bg-emerald-600 text-white border-emerald-400' : (isPicked ? 'bg-rose-600 text-white border-rose-400' : (isLightSlide ? 'bg-white border-slate-200 opacity-60' : 'bg-white/5 border-white/10 opacity-60')))
-                              : (isLightSlide ? 'bg-white hover:bg-sky-50 border-slate-300 text-slate-900' : 'bg-white/10 hover:bg-white/20 border-white/20 text-white');
-                            return `<button type="button" data-squiz="${k}" class="js-slide-quiz-opt text-left p-4 rounded-2xl border-2 text-base sm:text-xl font-bold transition ${cls}"><span class="font-black mr-2">${k}.</span> ${formatQuestionStemHtml(slide.quiz.options[k])}</button>`;
-                          }).join('')}
-                        </div>
-                      ` : ''}
-
-                      ${curStep < totalSteps ? `
-                        <button id="slideTapToReveal" type="button" class="w-full py-3 rounded-2xl border border-dashed ${isLightSlide ? 'border-slate-300 text-slate-500 hover:bg-slate-100' : 'border-white/20 text-sky-200/80 hover:bg-white/5'} text-xs sm:text-sm font-extrabold transition">
-                          + Nhấn Space / → hoặc bấm vào đây để mở Nhịp ${curStep + 1}/${totalSteps}
+                      ${stepMode && curStep < totalSteps ? `
+                        <button id="slideTapToReveal" type="button" class="w-full py-2.5 rounded-2xl border border-dashed ${isDark ? 'border-sky-400/40 text-sky-200 hover:bg-white/5' : 'border-sky-300 text-sky-700 bg-sky-50/40 hover:bg-sky-50'} text-xs sm:text-sm font-bold transition">
+                          + Bấm vào đây hoặc phím Space để mở ý tiếp theo (${curStep}/${totalSteps})
                         </button>
                       ` : ''}
-                    </div>
-
-                    ${hasFig ? `
-                      <div class="${!splitWb ? 'lg:col-span-5' : ''} p-4 rounded-2xl ${isLightSlide ? 'bg-white border border-slate-200 shadow-sm' : 'bg-white/95 text-slate-900 shadow-xl'} flex flex-col items-center justify-center">
-                        ${renderFigureBlock(slide.figure, 'Hình minh họa bài giảng')}
-                      </div>
-                    ` : ''}
+                    `}
                   </div>
-                `}
-              </div>
+
+                  ${hasFig ? `
+                    <div class="${!splitWb ? 'lg:col-span-5' : ''} p-3 rounded-2xl ${isDark ? 'bg-white/95 text-slate-900' : 'bg-slate-50/70 border border-slate-200/80'} flex flex-col items-center justify-center">
+                      ${renderFigureBlock(slide.figure, 'Hình minh họa bài học')}
+                    </div>
+                  ` : ''}
+                </div>
+              </article>
 
               <!-- Transparent Slide Annotation Canvas -->
               <canvas id="slideAnnotCanvas" class="absolute inset-0 z-20 ${['pen', 'highlighter', 'eraser'].includes(state.slideTool) ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'}"></canvas>
             </div>
 
-            <!-- Right Split-Screen Handwritten Whiteboard (44% width when active) -->
+            <!-- Optional Right Split-Screen Scratchpad / Whiteboard -->
             ${splitWb ? `
-              <div id="slideWhiteboardWrap" class="relative w-[44%] h-full border-l-2 ${isLightSlide ? 'border-slate-300' : 'border-sky-400/40'} ${wbBgClass} flex flex-col shrink-0">
-                <div class="px-3 py-2 bg-slate-900/90 text-white flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold z-30">
-                  <span>Bảng phụ viết tay trực tiếp</span>
+              <div id="slideWhiteboardWrap" class="relative w-[42%] h-full border-l ${isDark ? 'border-slate-700' : 'border-slate-200'} ${wbBgClass} flex flex-col shrink-0">
+                <div class="px-3 py-2 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold z-30">
+                  <span>Bảng nháp viết tay</span>
                   <div class="flex items-center gap-1">
-                    ${[['white', 'Trắng'], ['chalk', 'Bảng đen'], ['grid', 'Ô ly'], ['oxy', 'Hệ trục Oxy']].map(([bgK, bgL]) => `
-                      <button type="button" data-wbbg="${bgK}" class="js-wb-bg px-2 py-0.5 rounded-lg ${wbBg === bgK ? 'bg-amber-400 text-slate-950 font-black' : 'bg-white/15 hover:bg-white/25 text-white'}">${bgL}</button>
+                    ${[['white', 'Trắng'], ['chalk', 'Bảng đen'], ['grid', 'Ô ly'], ['oxy', 'Oxy']].map(([bgK, bgL]) => `
+                      <button type="button" data-wbbg="${bgK}" class="js-wb-bg px-2 py-0.5 rounded-md ${wbBg === bgK ? 'bg-amber-400 text-slate-950 font-black' : 'bg-white/15 hover:bg-white/25 text-white'}">${bgL}</button>
                     `).join('')}
                   </div>
                 </div>
@@ -4061,28 +4198,31 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               </div>
             ` : ''}
 
-            <!-- Blackout / Instant Focus Screen Overlay (B key) -->
+            <!-- Blackout / Pause Screen Overlay (B key) -->
             ${isBlackout ? `
-              <div id="slideBlackoutOverlay" class="absolute inset-0 z-40 bg-[#050d1f] flex flex-col items-center justify-center text-center p-8 cursor-pointer">
-                <div class="text-amber-400 text-xs font-black uppercase tracking-widest mb-2">TECHMATH EDU — CHẾ ĐỘ TẬP TRUNG NGHE GIẢNG</div>
-                <div class="text-2xl sm:text-4xl font-black text-white mb-3">${escapeHtml(slide.title)}</div>
-                <div class="text-sm text-sky-200/80">Bấm phím <b>B</b> hoặc nhấp chuột vào màn hình để quay lại bài trình chiếu</div>
+              <div id="slideBlackoutOverlay" class="absolute inset-0 z-40 bg-[#071124] flex flex-col items-center justify-center text-center p-8 cursor-pointer">
+                <div class="text-sky-400 text-xs font-extrabold uppercase tracking-widest mb-2">TECHMATH EDU — TẠM DỪNG TRÌNH CHIẾU</div>
+                <div class="text-2xl sm:text-3xl font-extrabold text-white mb-3">${escapeHtml(slide.title)}</div>
+                <div class="text-sm text-slate-300">Nhấp vào màn hình hoặc bấm phím <b>B</b> để tiếp tục học</div>
               </div>
             ` : ''}
 
-            <!-- Slide Overview Grid Modal (G key) -->
+            <!-- Slide Outline Modal (G key / Mục lục) -->
             ${showGrid ? `
-              <div class="absolute inset-0 z-40 bg-slate-950/90 backdrop-blur-md p-6 sm:p-10 overflow-y-auto">
-                <div class="max-w-6xl mx-auto space-y-5">
-                  <div class="flex items-center justify-between">
-                    <h3 class="text-lg sm:text-xl font-black text-white">Bản đồ Toàn bộ Slide — ${escapeHtml(info.lesson.title)} (${slides.length} slide)</h3>
-                    <button id="btnCloseSlideGrid" type="button" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold">Đóng lưới (G)</button>
+              <div class="absolute inset-0 z-40 ${isDark ? 'bg-slate-950/90' : 'bg-slate-900/55'} backdrop-blur-sm p-4 sm:p-8 overflow-y-auto flex items-start justify-center">
+                <div class="max-w-4xl w-full rounded-3xl ${isDark ? 'bg-[#111f38] border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'} border p-5 sm:p-6 shadow-2xl space-y-4 mt-4">
+                  <div class="flex items-center justify-between gap-2 pb-3 border-b ${isDark ? 'border-slate-700' : 'border-slate-100'}">
+                    <div>
+                      <div class="text-xs font-bold ${isDark ? 'text-sky-300' : 'text-sky-700'}">Mục lục trình chiếu</div>
+                      <h3 class="text-base sm:text-lg font-extrabold">${escapeHtml(info.lesson.title)} (${slides.length} mục)</h3>
+                    </div>
+                    <button id="btnCloseSlideGrid" type="button" class="px-3 py-1.5 rounded-xl ${isDark ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'} text-xs font-bold">Đóng</button>
                   </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     ${slides.map((sl, sIdx) => `
-                      <button type="button" data-jump-slide="${sIdx}" class="js-jump-slide text-left p-4 rounded-2xl border-2 transition ${sIdx === idx ? 'bg-brand-700 border-amber-400 text-white shadow-xl' : 'bg-slate-900 border-slate-700 hover:border-sky-400 text-slate-200'}">
-                        <div class="text-[11px] font-black uppercase text-amber-300 mb-1">Slide ${sIdx + 1} — ${sl.steps.length} nhịp</div>
-                        <div class="text-sm font-extrabold line-clamp-2">${escapeHtml(sl.title)}</div>
+                      <button type="button" data-jump-slide="${sIdx}" class="js-jump-slide text-left p-4 rounded-2xl border transition ${sIdx === idx ? (isDark ? 'bg-sky-600/25 border-sky-400 text-white' : 'bg-sky-50 border-sky-500 text-slate-900 shadow-sm') : (isDark ? 'bg-slate-900/70 border-slate-700 hover:border-sky-400 text-slate-200' : 'bg-slate-50/70 border-slate-200 hover:border-sky-400 text-slate-700')}">
+                        <div class="text-[11px] font-extrabold ${sIdx === idx ? (isDark ? 'text-sky-300' : 'text-sky-700') : 'text-slate-400'} mb-1">Slide ${sIdx + 1}</div>
+                        <div class="text-sm font-bold line-clamp-2">${escapeHtml(sl.title)}</div>
                         ${sl.subtitle ? `<div class="text-xs opacity-75 mt-1 line-clamp-1">${escapeHtml(sl.subtitle)}</div>` : ''}
                       </button>
                     `).join('')}
@@ -4093,65 +4233,64 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
             <!-- Keyboard Shortcuts Modal (? key) -->
             ${showHelp ? `
-              <div class="absolute inset-0 z-40 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-                <div class="max-w-lg w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-2xl border border-slate-300 dark:border-slate-700 p-6 shadow-2xl space-y-4">
+              <div class="absolute inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+                <div class="max-w-md w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-2xl border border-slate-200 dark:border-slate-700 p-5 shadow-2xl space-y-3">
                   <div class="flex items-center justify-between">
-                    <h3 class="font-black text-base">Phím tắt Trình chiếu Giáo viên</h3>
-                    <button id="btnCloseSlideHelp" type="button" class="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-xs font-extrabold">Đóng</button>
+                    <h3 class="font-extrabold text-sm">Phím tắt trình chiếu</h3>
+                    <button id="btnCloseSlideHelp" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold">Đóng</button>
                   </div>
                   <div class="grid grid-cols-2 gap-2 text-xs">
-                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">Space</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">→</kbd> Mở nhịp tiếp</div>
-                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">←</kbd> Lùi 1 nhịp / Slide trước</div>
-                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">W</kbd> Chia đôi Bảng viết tay</div>
-                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">P</kbd> Bút vẽ / <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">H</kbd> Dạ quang</div>
-                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">L</kbd> Đèn Laser / <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">E</kbd> Cục tẩy</div>
-                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">Ctrl+Z</kbd> Hoàn tác nét vẽ</div>
-                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">B</kbd> Rèm tập trung (Đen)</div>
-                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">T</kbd> Đồng hồ suy nghĩ 60s</div>
-                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">G</kbd> Lưới toàn bộ Slide</div>
-                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">F</kbd> Toàn màn hình / <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono font-bold">Esc</kbd> Thoát</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">→</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">Space</kbd> Tiếp theo</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">←</kbd> Quay lại</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">G</kbd> Mục lục Slide</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">W</kbd> Bảng nháp</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">P</kbd> Bút / <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">H</kbd> Dạ quang</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">E</kbd> Tẩy / <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">Ctrl+Z</kbd> Hoàn tác</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">B</kbd> Rèm nghỉ / <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">T</kbd> Đếm giờ</div>
+                    <div><kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">F</kbd> Toàn màn / <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-bold">Esc</kbd> Thoát</div>
                   </div>
                 </div>
               </div>
             ` : ''}
           </div>
 
-          <!-- Sleek Floating Bottom Teacher Dock -->
-          <div class="tme-slide-dock px-3 sm:px-5 py-2.5 ${isLightSlide ? 'bg-white/95 border-slate-200' : 'bg-[#091b3d]/95 border-white/10'} border-t flex flex-wrap items-center justify-between gap-2 shrink-0 z-30">
-            <!-- Left: Step Reveal & Slide Navigation -->
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button id="btnSlidePrev" type="button" class="px-2.5 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 hover:bg-slate-200 text-slate-800' : 'bg-white/10 hover:bg-white/20 text-white'} text-xs font-extrabold">← Lùi</button>
-              <button id="btnSlideStepReset" type="button" class="px-2.5 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-white/10 hover:bg-white/20 text-slate-200'} text-xs font-bold" title="Ẩn về Bước 0">Ẩn (0)</button>
-              <button id="btnSlideReveal" type="button" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow">Mở nhịp tiếp (${curStep}/${totalSteps})</button>
-              <button id="btnSlideRevealAll" type="button" class="px-2.5 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-white/10 hover:bg-white/20 text-slate-200'} text-xs font-bold">Hiện hết</button>
-              <button id="btnSlideNext" type="button" class="px-2.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-extrabold">Slide kế →</button>
-            </div>
+          <!-- Calm, Minimal Bottom Navigation Bar -->
+          <footer class="tme-slide-dock px-3 sm:px-6 py-2.5 ${isDark ? 'bg-[#0f1d36]/95 border-slate-800' : 'bg-white/95 border-slate-200/90'} border-t flex items-center justify-between gap-2 shrink-0 z-30">
+            <button id="btnSlidePrev" type="button" ${idx === 0 && (!stepMode || curStep <= 1) ? 'disabled' : ''} class="h-9 px-3 sm:px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition ${idx === 0 && (!stepMode || curStep <= 1) ? 'opacity-40 cursor-not-allowed' : ''} ${isDark ? 'bg-white/10 hover:bg-white/15 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-800'}">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              <span>Slide trước</span>
+            </button>
 
-            <!-- Middle: Drawing, Highlighter, Laser, Undo, Split Whiteboard -->
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button id="btnSlideSplitWb" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold ${splitWb ? 'bg-emerald-600 text-white shadow' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')}" title="Chia đôi Bảng viết tay (W)">Bảng viết (W)</button>
-              <button id="btnSlideToolPen" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${state.slideTool === 'pen' ? 'bg-rose-600 text-white' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')}">Bút (P)</button>
-              <button id="btnSlideToolHighlight" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${state.slideTool === 'highlighter' ? 'bg-amber-500 text-slate-950' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')}">Dạ quang (H)</button>
-              <button id="btnSlideToolLaser" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${state.slideTool === 'laser' ? 'bg-red-600 text-white' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')}">Laser (L)</button>
-              <button id="btnSlideToolEraser" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${state.slideTool === 'eraser' ? 'bg-indigo-600 text-white' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')}">Tẩy (E)</button>
-              <div class="flex items-center gap-1 px-1.5 py-1 rounded-xl ${isLightSlide ? 'bg-slate-100' : 'bg-white/10'}">
-                ${[['#e11d48', 'Đỏ'], ['#2563eb', 'Xanh'], ['#eab308', 'Vàng'], ['#f8fafc', 'Trắng']].map(([hex, nm]) => `
-                  <button type="button" data-pen-color="${hex}" title="Màu ${nm}" class="js-pen-color w-4 h-4 rounded-full border-2 ${state.slidePenColor === hex ? 'border-amber-400 scale-110' : 'border-slate-400/50'}" style="background:${hex}"></button>
+            <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+              <!-- Slide Indicator Dots -->
+              <div class="hidden sm:flex items-center gap-1.5">
+                ${slides.map((sl, sIdx) => `
+                  <button type="button" data-jump-slide="${sIdx}" title="Slide ${sIdx + 1}: ${escapeHtml(sl.title)}" class="js-jump-slide h-2 rounded-full transition-all ${sIdx === idx ? 'w-7 bg-sky-600' : (isDark ? 'w-2 bg-slate-600 hover:bg-slate-400' : 'w-2 bg-slate-300 hover:bg-slate-400')}"></button>
                 `).join('')}
-                <input id="inpPenWidth" type="range" min="2" max="10" step="0.5" value="${state.slidePenWidth || 3.5}" class="w-12 accent-sky-500 ml-1" title="Độ dày nét bút" />
               </div>
-              <button id="btnSlideUndo" type="button" class="px-2 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200'} text-xs font-bold" title="Hoàn tác (Ctrl+Z)">Hoàn tác</button>
-              <button id="btnSlideClearDraw" type="button" class="px-2 py-1.5 rounded-xl ${isLightSlide ? 'bg-rose-50 text-rose-700' : 'bg-rose-950/60 text-rose-300'} text-xs font-bold">Xóa nét</button>
-              <button id="btnSlideExportPng" type="button" class="px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-extrabold">Lưu bảng (.png)</button>
+
+              <!-- Simple Full vs Step-by-Step Toggle -->
+              <button id="btnSlideModeToggle" type="button" class="h-8 px-3 rounded-xl text-xs font-bold border transition ${stepMode ? (isDark ? 'bg-amber-500/20 border-amber-400/50 text-amber-300' : 'bg-amber-50 border-amber-300 text-amber-800') : (isDark ? 'bg-white/5 border-slate-700 text-slate-300 hover:bg-white/10' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100')}" title="Chuyển giữa Hiện hết và Mở từng ý">
+                ${stepMode ? `Từng ý (${curStep}/${totalSteps})` : 'Đang hiện hết'}
+              </button>
+
+              ${stepMode && curStep < totalSteps ? `
+                <button id="btnSlideReveal" type="button" class="h-8 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition">Mở ý tiếp</button>
+              ` : ''}
             </div>
 
-            <!-- Right: Blackout, Theme, Fullscreen -->
-            <div class="flex items-center gap-1.5">
-              <button id="btnSlideBlackout" type="button" class="px-2.5 py-1.5 rounded-xl ${isBlackout ? 'bg-amber-400 text-slate-950' : (isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200')} text-xs font-bold" title="Rèm đen (B)">Rèm (B)</button>
-              <button id="btnSlideThemeToggle" type="button" class="px-2.5 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-800 text-white' : 'bg-white text-slate-900'} text-xs font-extrabold">${isLightSlide ? 'Nền Tối TV' : 'Nền Sáng'}</button>
-              <button id="btnSlideFullscreen" type="button" class="px-2.5 py-1.5 rounded-xl ${isLightSlide ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-slate-200'} text-xs font-extrabold">Full (F)</button>
-            </div>
-          </div>
+            ${isLastSlide ? `
+              <button id="btnSlideGoPractice" type="button" class="h-9 px-3.5 sm:px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition">
+                <span>Luyện tập ngay</span>
+                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+              </button>
+            ` : `
+              <button id="btnSlideNext" type="button" class="h-9 px-3.5 sm:px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition">
+                <span>Slide tiếp</span>
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+            `}
+          </footer>
         </div>
       `;
     }
@@ -7078,13 +7217,13 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
               <!-- Compact 1-Row Bank Coverage Stats -->
               <div class="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[11px] font-extrabold">
-                <span class="text-slate-700 dark:text-slate-200">Đang lọc: <b class="text-indigo-600 dark:text-indigo-400">${filteredBank.length}</b> câu</span>
-                <span class="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300">P1: ${filteredBank.filter(x => x.part === 1).length}</span>
-                <span class="px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300">P2: ${filteredBank.filter(x => x.part === 2).length}</span>
-                <span class="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300">P3: ${filteredBank.filter(x => x.part === 3).length}</span>
-                <span class="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">Biết: ${filteredBank.filter(x => x.level === 'N').length}</span>
-                <span class="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300">Hiểu: ${filteredBank.filter(x => x.level === 'H').length}</span>
-                <span class="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300">VD: ${filteredBank.filter(x => x.level === 'V').length}</span>
+                <span class="text-slate-700 dark:text-slate-200">Đang lọc: <b class="text-indigo-600 dark:text-indigo-400">${filtered.length}</b> câu</span>
+                <span class="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300">P1: ${filtered.filter(x => x.part === 1).length}</span>
+                <span class="px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300">P2: ${filtered.filter(x => x.part === 2).length}</span>
+                <span class="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300">P3: ${filtered.filter(x => x.part === 3).length}</span>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">Biết: ${filtered.filter(x => x.level === 'N').length}</span>
+                <span class="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300">Hiểu: ${filtered.filter(x => x.level === 'H').length}</span>
+                <span class="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300">VD: ${filtered.filter(x => x.level === 'V').length}</span>
               </div>
               <!-- Search + Quick Synced Selects + Topic + Issues Toggle -->
               <div class="grid grid-cols-2 sm:grid-cols-12 gap-2">
@@ -8325,23 +8464,23 @@ function renderAdminView() {
       const slides = buildPedagogicalSlidesForLesson(info);
       const slide = slides[state.slideIdx || 0];
       if (!slide) return;
-      if ((state.slideRevealStep || 0) < slide.steps.length) {
-        state.slideRevealStep = (state.slideRevealStep || 0) + 1;
+      if (state.slideStepMode && (state.slideRevealStep || 1) < slide.steps.length) {
+        state.slideRevealStep = (state.slideRevealStep || 1) + 1;
         renderApp();
       } else if ((state.slideIdx || 0) < slides.length - 1) {
         state.slideIdx = (state.slideIdx || 0) + 1;
-        state.slideRevealStep = 0;
+        state.slideRevealStep = 1;
         renderApp();
       }
     }
 
     function stepBackOrPrevSlide() {
-      if ((state.slideRevealStep || 0) > 0) {
+      if (state.slideStepMode && (state.slideRevealStep || 1) > 1) {
         state.slideRevealStep = state.slideRevealStep - 1;
         renderApp();
       } else if ((state.slideIdx || 0) > 0) {
         state.slideIdx = state.slideIdx - 1;
-        state.slideRevealStep = 0;
+        state.slideRevealStep = 1;
         renderApp();
       }
     }
@@ -8352,7 +8491,7 @@ function renderAdminView() {
       const slides = buildPedagogicalSlidesForLesson(info);
       if ((state.slideIdx || 0) < slides.length - 1) {
         state.slideIdx = (state.slideIdx || 0) + 1;
-        state.slideRevealStep = 0;
+        state.slideRevealStep = 1;
         renderApp();
       }
     }
@@ -8360,7 +8499,7 @@ function renderAdminView() {
     function prevSlide() {
       if ((state.slideIdx || 0) > 0) {
         state.slideIdx = (state.slideIdx || 0) - 1;
-        state.slideRevealStep = 0;
+        state.slideRevealStep = 1;
         renderApp();
       }
     }
@@ -8807,7 +8946,7 @@ function renderAdminView() {
           state.customPracticeLesson = null;
           state.activeLessonRef = { gradeKey: btn.dataset.grade, chapterId: btn.dataset.ch, lessonId: btn.dataset.lesson };
           state.activeView = btn.dataset.mode;
-          state.slideIdx = 0; state.slideRevealStep = 0;
+          state.slideIdx = 0; state.slideRevealStep = 1; state.slideQuizPicked = {}; state.slideQuizSolOpen = {};
           state.practiceState = { answers: {}, checked: {}, wrongOnly: false };
           if (btn.dataset.mode === 'exam') startExamForLesson(state.activeLessonRef);
           renderApp();
@@ -8817,7 +8956,7 @@ function renderAdminView() {
       document.querySelectorAll('.js-switch-mode').forEach(btn => {
         btn.addEventListener('click', () => {
           state.activeView = btn.dataset.switchMode;
-          state.slideIdx = 0; state.slideRevealStep = 0;
+          state.slideIdx = 0; state.slideRevealStep = 1; state.slideQuizPicked = {}; state.slideQuizSolOpen = {};
           if (state.activeView === 'exam') startExamForLesson(state.activeLessonRef);
           renderApp();
         });
@@ -8847,22 +8986,36 @@ function renderAdminView() {
         if (bPrev) bPrev.onclick = stepBackOrPrevSlide;
         const bNext = document.getElementById('btnSlideNext');
         if (bNext) bNext.onclick = nextSlide;
+        const bGoPrac = document.getElementById('btnSlideGoPractice');
+        if (bGoPrac) bGoPrac.onclick = () => {
+          clearInterval(__tmeSlideTimerInterval);
+          state.slideTimerRunning = false;
+          exitFullscreenSafe();
+          state.practiceState = { answers: {}, checked: {}, wrongOnly: false };
+          state.activeView = 'practice';
+          renderApp();
+        };
         const bFs = document.getElementById('btnSlideFullscreen');
         if (bFs) bFs.onclick = toggleGlobalFullscreen;
         const bTheme = document.getElementById('btnSlideThemeToggle');
         if (bTheme) bTheme.onclick = () => { state.slideTheme = state.slideTheme === 'dark' ? 'light' : 'dark'; renderApp(); };
+        const bTools = document.getElementById('btnSlideToolsToggle');
+        if (bTools) bTools.onclick = () => { state.slideToolsOpen = !state.slideToolsOpen; renderApp(); };
+        const bMode = document.getElementById('btnSlideModeToggle');
+        if (bMode) bMode.onclick = () => {
+          state.slideStepMode = !state.slideStepMode;
+          state.slideRevealStep = 1;
+          renderApp();
+        };
         const bReveal = document.getElementById('btnSlideReveal');
         if (bReveal) bReveal.onclick = advanceSlideStepOrNext;
         const bTap = document.getElementById('slideTapToReveal');
         if (bTap) bTap.onclick = advanceSlideStepOrNext;
-        const bReset0 = document.getElementById('btnSlideStepReset');
-        if (bReset0) bReset0.onclick = () => { state.slideRevealStep = 0; renderApp(); };
-        const bAll = document.getElementById('btnSlideRevealAll');
-        if (bAll) bAll.onclick = () => {
-          const info = findLessonByRef(state.activeLessonRef);
-          const slides = info ? buildPedagogicalSlidesForLesson(info) : [];
-          const sl = slides[state.slideIdx || 0];
-          state.slideRevealStep = sl ? sl.steps.length : 1;
+        const bQuizSol = document.getElementById('btnSlideQuizToggleSol');
+        if (bQuizSol) bQuizSol.onclick = () => {
+          if (!state.slideQuizSolOpen) state.slideQuizSolOpen = {};
+          const si = state.slideIdx || 0;
+          state.slideQuizSolOpen[si] = !state.slideQuizSolOpen[si];
           renderApp();
         };
         const bSplit = document.getElementById('btnSlideSplitWb');
@@ -8900,7 +9053,7 @@ function renderAdminView() {
         document.querySelectorAll('.js-jump-slide').forEach(b => {
           b.addEventListener('click', () => {
             state.slideIdx = Number(b.dataset.jumpSlide) || 0;
-            state.slideRevealStep = 0;
+            state.slideRevealStep = 1;
             state.slideShowGrid = false;
             renderApp();
           });

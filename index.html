@@ -529,6 +529,9 @@
 
     function safeSet(key, value) {
       MEM_STORE[key] = value;
+      if (key === STORAGE_KEYS.RESULTS && typeof saveToIdbStore === 'function') {
+        saveToIdbStore('portal_state', 'RESULTS_BACKUP', Array.isArray(value) ? value : []).catch(() => {});
+      }
       try {
         localStorage.setItem(key, JSON.stringify(value));
       } catch (e) {
@@ -3607,6 +3610,33 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           </div>
         </div>
         <main class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4 flex-1">
+          ${(Array.isArray(state.results) && state.results.length > 0) ? (() => {
+            const dispMode = (state.settings && state.settings.resultDisplayMode) || 'SCORE_AND_ANSWER';
+            const canSeeScore = dispMode === 'SCORE_AND_ANSWER' || dispMode === 'SCORE_ONLY';
+            return `
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/60 p-4 shadow-sm space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                    <i data-lucide="history" class="w-4 h-4"></i> Lịch sử điểm đã lưu gần đây (${state.results.length} lượt)
+                  </div>
+                  <span class="text-[11px] font-semibold text-slate-400">Tự động lưu trên máy</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  ${state.results.slice(0, 6).map(r => `
+                    <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
+                      <div class="min-w-0">
+                        <div class="font-extrabold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(r.lesson || ('Đề ' + (r.examCode || '')))}</div>
+                        <div class="text-[10px] font-semibold text-slate-500 truncate">${escapeHtml(r.student || 'Học sinh')} (${escapeHtml(r.cls || '')}) — ${escapeHtml(r.time || '')}</div>
+                      </div>
+                      <span class="px-2.5 py-1 rounded-lg font-black shrink-0 ${canSeeScore ? (Number(r.score) >= 5 ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300') : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'}">
+                        ${canSeeScore ? fmtVnNum(r.score || 0, 2) + 'đ' : 'Đã nộp'}
+                      </span>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          })() : ''}
           ${state.activeTab === 'level'
             ? renderLevelPracticeHubHtml()
             : (isMockTab
@@ -4603,6 +4633,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         showToast('Vui lòng dán link Apps Script (/exec) trước khi đồng bộ điểm Online', 'warning');
         return;
       }
+      flushPendingScoreSyncQueue();
       showToast('Đang đồng bộ bảng điểm trực tuyến từ Google Sheets...', 'info');
       try {
         const sep = url.includes('?') ? '&' : '?';
@@ -5396,7 +5427,16 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
 
     function sendResultToAppsScriptWebhook(recordObj) {
       const url = String((state.settings && state.settings.webhookUrl) || '').trim();
-      if (!url || !url.startsWith('https://')) return false;
+      if (!url || !url.startsWith('https://')) {
+        recordObj.syncStatus = 'local_only';
+        return false;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        recordObj.syncStatus = 'pending';
+        safeSet(STORAGE_KEYS.RESULTS, state.results);
+        return false;
+      }
+      recordObj.syncStatus = 'pending';
       const diag = recordObj.diagnostic || {};
       const payload = {
         time: recordObj.time || new Date().toLocaleString('vi-VN'),
@@ -5428,13 +5468,34 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload)
-        }).catch(() => {});
+        }).then(() => {
+          recordObj.syncStatus = 'synced';
+          safeSet(STORAGE_KEYS.RESULTS, state.results);
+          if (state.examState && state.examState.submitted) state.examState.lastSyncStatus = 'synced';
+        }).catch(() => {
+          recordObj.syncStatus = 'pending';
+          safeSet(STORAGE_KEYS.RESULTS, state.results);
+        });
         return true;
       } catch (e) {
+        recordObj.syncStatus = 'pending';
         return false;
       }
     }
 
+    function flushPendingScoreSyncQueue() {
+      const url = String((state.settings && state.settings.webhookUrl) || '').trim();
+      if (!url || !url.startsWith('https://')) return 0;
+      const pending = (state.results || []).filter(r => r && r.syncStatus === 'pending');
+      pending.forEach(r => sendResultToAppsScriptWebhook(r));
+      return pending.length;
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        const cnt = flushPendingScoreSyncQueue();
+        if (cnt > 0 && typeof showToast === 'function') showToast(`Đã có mạng trở lại — tự động gửi bù ${cnt} bài làm chờ đồng bộ!`, 'info');
+      });
+    }
     function submitExamNow(cheated) {
       stopProctorCamera();
       const es = state.examState;
@@ -5492,7 +5553,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       safeSet(STORAGE_KEYS.PROGRESS, state.progress);
 
       // Optional Google Sheets / Gmail Apps Script Webhook Sync (text/plain avoids CORS preflight drop on Apps Script)
-      sendResultToAppsScriptWebhook(record);
+      const __syncSent = sendResultToAppsScriptWebhook(record);
+      es.lastSyncStatus = record.syncStatus || (__syncSent ? 'synced' : 'local_only');
 
       es.correctCount = correctCount;
       es.wrongCount = wrongCount;
@@ -6187,6 +6249,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 <div class="text-xs font-black uppercase tracking-wider ${es.cheated ? 'text-rose-600' : 'text-emerald-600'}">${es.cheated ? 'Thông báo vi phạm quy chế' : 'Hoàn thành bài thi'}</div>
                 <h3 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">${es.cheated ? 'Đã dừng bài thi!' : 'Chúc mừng bạn đã nộp bài thành công!'}</h3>
                 <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">${escapeHtml(es.studentName || 'Thí sinh')} (${escapeHtml(es.studentClass || '')}) — Mã đề ${escapeHtml(es.examCode || '')}</p>
+                <div class="pt-1 flex justify-center">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${es.lastSyncStatus === 'synced' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : (es.lastSyncStatus === 'pending' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300')}">
+                    ${es.lastSyncStatus === 'synced' ? '✓ Đã lưu &amp; đồng bộ về Giáo viên' : (es.lastSyncStatus === 'pending' ? '✓ Đã lưu trên máy — chờ mạng đồng bộ' : '✓ Đã lưu điểm an toàn trên máy')}
+                  </span>
+                </div>
               </div>
               ${visFlags.showScore ? `
                 <div class="p-4 rounded-2xl ${es.cheated ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800' : 'bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800'} space-y-2">
@@ -7073,15 +7140,309 @@ function renderAdminView() {
           </div>
           <div class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 pb-2.5 flex flex-wrap items-center gap-2">
             ${[
-              ['studio', '1. Nạp PDF, Xưởng Hình & Điểm Online'],
-              ['bank', `2. Ngân hàng Câu hỏi ID ex.sty (${ensureQuestionBankSynced().length})`],
-              ['matrix', '3. Ma trận Công văn 7991 & Sinh đề']
+              ['studio', '1. Nạp PDF & Xưởng Hình'],
+              ['scores', `2. Lưu Điểm & Thống kê (${state.results.length})`],
+              ['settings', '3. Phòng thi & Quyền GV'],
+              ['bank', `4. Ngân hàng Câu hỏi (${ensureQuestionBankSynced().length})`],
+              ['matrix', '5. Ma trận 7991 & Sinh đề']
             ].map(([k, lbl]) => `
               <button type="button" data-admin-tab="${k}" class="js-admin-subtab px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition ${(state.adminSubTab || 'studio') === k ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'}">${lbl}</button>
             `).join('')}
           </div>
         </div>
-        ${(state.adminSubTab === 'bank') ? renderAdminQuestionBankTabHtml() : (state.adminSubTab === 'matrix') ? renderAdminMatrix7991TabHtml() : `
+        ${(state.adminSubTab === 'bank') ? renderAdminQuestionBankTabHtml() : (state.adminSubTab === 'matrix') ? renderAdminMatrix7991TabHtml() : (state.adminSubTab === 'scores') ? `
+        <main class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="font-extrabold text-base flex items-center gap-2 text-slate-900 dark:text-white"><i data-lucide="bar-chart-3" class="w-5 h-5 text-emerald-600"></i> Bảng Lưu Điểm &amp; Thống Kê Chi Tiết (${state.results.length} lượt nộp)</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Lưu bền vững 3 tầng: Bộ nhớ máy + IndexedDB + Google Sheets Webhook</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="btnSyncCloudResults" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Đồng bộ Google Sheets</button>
+                <button id="btnExportExcelScoresTab" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-extrabold">Xuất Excel 3 Sheet</button>
+                ${state.results.length ? `<button id="btnClearResultsAdmin" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-xs font-bold transition">Xóa bảng điểm thử</button>` : ''}
+                ${state.adminRole === 'owner' ? `<button id="btnResetDefaultPortal" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs font-bold">Khôi phục gốc</button>` : ''}
+              </div>
+            </div>
+            ${state.results.length ? (() => {
+              const examCodes = Array.from(new Set(state.results.map(r => String(r.examCode || r.lesson || '').trim()).filter(Boolean)));
+              const sortMode = state.adminResultSort || 'newest';
+              const filterExam = state.adminResultExamFilter || '';
+              let filtered = state.results.map((r, rIdx) => ({ r, rIdx })).filter(({ r }) => {
+                if (filterExam && String(r.examCode || r.lesson || '').trim() !== filterExam) return false;
+                if (state.adminResultQuery && !`${r.student} ${r.cls} ${r.examCode} ${r.lesson}`.toLowerCase().includes(state.adminResultQuery.toLowerCase())) return false;
+                return true;
+              });
+              if (sortMode === 'score_desc') filtered.sort((a, b) => Number(b.r.score || 0) - Number(a.r.score || 0));
+              else if (sortMode === 'score_asc') filtered.sort((a, b) => Number(a.r.score || 0) - Number(b.r.score || 0));
+
+              const tot = filtered.length || 1;
+              const scArr = filtered.map(x => Number(x.r.score || 0));
+              const avgAll = filtered.length ? fmtVnNum(scArr.reduce((a, b) => a + b, 0) / tot, 2) : '0,00';
+              const avg1 = filtered.length ? fmtVnNum(filtered.reduce((a, x) => a + Number(x.r.p1 || 0), 0) / tot, 2) : '0,00';
+              const avg2 = filtered.length ? fmtVnNum(filtered.reduce((a, x) => a + Number(x.r.p2 || 0), 0) / tot, 2) : '0,00';
+              const avg3 = filtered.length ? fmtVnNum(filtered.reduce((a, x) => a + Number(x.r.p3 || 0), 0) / tot, 2) : '0,00';
+              const gCnt = scArr.filter(x => x >= 8).length;
+              const kCnt = scArr.filter(x => x >= 6.5 && x < 8).length;
+              const tCnt = scArr.filter(x => x >= 5 && x < 6.5).length;
+              const yCnt = scArr.filter(x => x < 5).length;
+
+              const buckets = [
+                { lbl: 'Giỏi (≥8,00)', cnt: gCnt, color: '#059669' },
+                { lbl: 'Khá (6,50-7,99)', cnt: kCnt, color: '#4f46e5' },
+                { lbl: 'TB (5,00-6,49)', cnt: tCnt, color: '#d97706' },
+                { lbl: 'Chưa đạt (<5,00)', cnt: yCnt, color: '#e11d48' }
+              ];
+              const maxB = Math.max(1, ...buckets.map(b => b.cnt));
+              const distSvg = `<svg viewBox="0 0 360 128" class="w-full h-32" xmlns="http://www.w3.org/2000/svg">${buckets.map((b, i) => {
+                const x = 18 + i * 86;
+                const bh = Math.round((b.cnt / maxB) * 74);
+                const y = 94 - bh;
+                const pct = filtered.length ? fmtVnNum((b.cnt * 100) / filtered.length, 1) + '%' : '0,0%';
+                return `<rect x="${x}" y="${y}" width="54" height="${Math.max(2, bh)}" rx="6" fill="${b.color}" opacity="0.88"/><text x="${x + 27}" y="${y - 5}" text-anchor="middle" font-size="10" font-weight="700" fill="#334155">${b.cnt} (${pct})</text><text x="${x + 27}" y="112" text-anchor="middle" font-size="9.5" font-weight="700" fill="#475569">${b.lbl}</text>`;
+              }).join('')}</svg>`;
+
+              const missMap = {};
+              filtered.forEach(({ r }) => {
+                (Array.isArray(r.qCols) ? r.qCols : []).forEach((c, idx) => {
+                  const s = String(c || '');
+                  if (s.includes('(S)') || s.includes('Sai')) {
+                    const key = 'Câu ' + (idx + 1);
+                    missMap[key] = (missMap[key] || 0) + 1;
+                  }
+                });
+              });
+              const topMissed = Object.entries(missMap).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+              return `
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <input id="inpFilterResultsAdmin" type="text" value="${escapeHtml(state.adminResultQuery || '')}" placeholder="Lọc theo tên học sinh, lớp hoặc mã đề..." class="sm:col-span-6 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
+                  <select id="selScoreExamFilter" class="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                    <option value="">Tất cả đề (${examCodes.length})</option>
+                    ${examCodes.map(ec => `<option value="${escapeHtml(ec)}" ${filterExam === ec ? 'selected' : ''}>${escapeHtml(ec)}</option>`).join('')}
+                  </select>
+                  <select id="selScoreSortMode" class="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                    <option value="newest" ${sortMode === 'newest' ? 'selected' : ''}>Mới nộp nhất</option>
+                    <option value="score_desc" ${sortMode === 'score_desc' ? 'selected' : ''}>Điểm cao đến thấp</option>
+                    <option value="score_asc" ${sortMode === 'score_asc' ? 'selected' : ''}>Điểm thấp đến cao</option>
+                  </select>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div class="p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/30">
+                    <div class="text-[11px] font-bold text-slate-500">Điểm TB chung (${filtered.length} lượt)</div>
+                    <div class="text-xl font-black text-indigo-700 dark:text-indigo-300 mt-0.5">${avgAll}đ</div>
+                  </div>
+                  <div class="p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30">
+                    <div class="text-[11px] font-bold text-slate-500">TB Phần I / II / III</div>
+                    <div class="text-sm font-black text-emerald-700 dark:text-emerald-300 mt-1">${avg1} / ${avg2} / ${avg3}</div>
+                  </div>
+                  <div class="p-3.5 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30">
+                    <div class="text-[11px] font-bold text-slate-500">Giỏi / Khá</div>
+                    <div class="text-sm font-black text-amber-700 dark:text-amber-300 mt-1">${gCnt} Giỏi — ${kCnt} Khá</div>
+                  </div>
+                  <div class="p-3.5 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/30">
+                    <div class="text-[11px] font-bold text-slate-500">Trung bình / Chưa đạt</div>
+                    <div class="text-sm font-black text-rose-700 dark:text-rose-300 mt-1">${tCnt} TB — ${yCnt} Chưa đạt</div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40">
+                    <div class="text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-1">Phổ điểm theo 4 mức xếp loại</div>
+                    ${distSvg}
+                  </div>
+                  <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 space-y-2">
+                    <div class="text-xs font-extrabold text-slate-700 dark:text-slate-200">Top 5 câu sai nhiều nhất (ưu tiên chữa trên lớp)</div>
+                    ${topMissed.length ? topMissed.map(([qLbl, cnt]) => {
+                      const pct = Math.round((cnt / tot) * 100);
+                      return `<div class="space-y-0.5"><div class="flex justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200"><span>${qLbl}</span><span class="text-rose-600">${cnt}/${filtered.length} lượt sai (${fmtVnNum((cnt * 100) / tot, 1)}%)</span></div><div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div class="h-full bg-rose-500 rounded-full" style="width:${pct}%"></div></div></div>`;
+                    }).join('') : '<div class="text-xs text-slate-400 italic py-6 text-center">Chưa ghi nhận câu làm sai nào trong tập lọc hiện tại</div>'}
+                  </div>
+                </div>
+                <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                  <table class="w-full text-xs text-left border-collapse">
+                    <thead>
+                      <tr class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700">
+                        <th class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-700">Thời gian</th>
+                        <th class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-700">Học sinh &amp; Đề thi</th>
+                        <th class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center">Lớp</th>
+                        <th class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center">Đúng / Sai</th>
+                        <th class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center">P1 / P2 / P3</th>
+                        <th class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-700 text-right">Tổng điểm</th>
+                        <th class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center">Đồng bộ</th>
+                        <th class="py-2.5 px-2.5 text-center">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+                      ${filtered.slice(0, 100).map(({ r, rIdx }) => {
+                        const cols = Array.isArray(r.qCols) ? r.qCols : [];
+                        const okC = typeof r.correctCount === 'number' ? r.correctCount : cols.filter(c => String(c).includes('(Đ)')).length;
+                        const badC = typeof r.wrongCount === 'number' ? r.wrongCount : Math.max(0, cols.length - okC);
+                        const syncBadge = r.syncStatus === 'synced'
+                          ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">Đã đồng bộ</span>'
+                          : (r.syncStatus === 'pending'
+                            ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">Chờ đồng bộ</span>'
+                            : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">Lưu máy</span>');
+                        return `
+                          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                            <td class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 whitespace-nowrap">${escapeHtml(r.time || '')}</td>
+                            <td class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-700">
+                              <div class="font-extrabold text-slate-900 dark:text-white">${escapeHtml(r.student)}</div>
+                              <div class="text-[11px] text-slate-500 truncate max-w-[240px]">${escapeHtml(r.lesson)}</div>
+                            </td>
+                            <td class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center font-bold">${escapeHtml(r.cls)}</td>
+                            <td class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center font-bold"><span class="text-emerald-600">${okC}Đ</span> / <span class="text-rose-600">${badC}S</span></td>
+                            <td class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center text-[11px] font-semibold whitespace-nowrap">${fmtVnNum(r.p1 || 0, 2)} / ${fmtVnNum(r.p2 || 0, 2)} / ${fmtVnNum(r.p3 || 0, 2)}</td>
+                            <td class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-700 text-right font-black text-sm ${Number(r.score) >= 5 ? 'text-emerald-600' : 'text-rose-600'}">${fmtVnNum(r.score, 2)}đ</td>
+                            <td class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center whitespace-nowrap">${syncBadge}</td>
+                            <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
+                              <div class="inline-flex items-center gap-1">
+                                <button type="button" data-res-idx="${rIdx}" class="js-view-student-diag px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-600 text-indigo-700 dark:text-indigo-300 hover:text-white border border-indigo-200 dark:border-indigo-800 text-[10px] font-extrabold transition">Nhận xét</button>
+                                <button type="button" data-del-res="${rIdx}" class="js-del-single-result px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-[10px] font-bold transition">Xóa</button>
+                              </div>
+                            </td>
+                          </tr>
+                        `;
+                      }).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `;
+            })() : '<div class="p-8 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-1"><div class="text-sm font-extrabold text-slate-600 dark:text-slate-300">Chưa có lượt nộp bài nào được lưu</div><div class="text-xs text-slate-400">Ngay khi học sinh bấm Nộp bài (hoặc bấm Đồng bộ Google Sheets), bảng điểm, phổ điểm và top 5 câu sai sẽ hiển thị ngay tại đây.</div></div>'}
+          </div>
+        </main>
+        ` : (state.adminSubTab === 'settings') ? `
+        <main class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
+          <div class="lg:col-span-6 space-y-4">
+            <!-- Exam Room Policy, Shuffle & Result Visibility Card -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
+              <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="sliders" class="w-4 h-4 text-indigo-600"></i> Cấu hình Phòng thi, Trộn đề &amp; Xem kết quả</h3>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">Sau khi học sinh nộp bài:</label>
+                <select id="selResultDisplayMode" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                  <option value="SCORE_AND_ANSWER" ${(state.settings.resultDisplayMode || 'SCORE_AND_ANSWER') === 'SCORE_AND_ANSWER' ? 'selected' : ''}>Xem điểm và xem đáp án (đầy đủ)</option>
+                  <option value="SCORE_ONLY" ${state.settings.resultDisplayMode === 'SCORE_ONLY' ? 'selected' : ''}>Chỉ xem điểm (ẩn đáp án &amp; lời giải)</option>
+                  <option value="ANSWER_ONLY" ${state.settings.resultDisplayMode === 'ANSWER_ONLY' ? 'selected' : ''}>Chỉ xem đáp án &amp; lời giải (ẩn điểm)</option>
+                  <option value="HIDE_ALL" ${state.settings.resultDisplayMode === 'HIDE_ALL' ? 'selected' : ''}>Ẩn cả điểm lẫn đáp án (chỉ báo đã nộp)</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-500 mb-1">Chống đổi tab:</label>
+                  <select id="selAntiCheatMode" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                    <option value="WARN_LIMIT" ${getEffectiveAntiCheatMode() === 'WARN_LIMIT' ? 'selected' : ''}>Khuyến cáo cảnh báo</option>
+                    <option value="STRICT" ${getEffectiveAntiCheatMode() === 'STRICT' ? 'selected' : ''}>Nghiêm ngặt (0đ ngay)</option>
+                    <option value="FREE" ${getEffectiveAntiCheatMode() === 'FREE' ? 'selected' : ''}>Tự do (chỉ nhắc nhẹ)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-500 mb-1">Số lần cảnh báo tối đa:</label>
+                  <input id="inpMaxTabWarnings" type="number" min="1" max="10" value="${Number(state.settings.maxTabWarnings) || 3}" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-center" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer text-[11px] font-bold"><input id="chkShuffleQuestions" type="checkbox" ${state.settings.shuffleQuestions ? 'checked' : ''} class="w-4 h-4 rounded accent-indigo-600" /><span>Đảo câu hỏi</span></label>
+                <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer text-[11px] font-bold"><input id="chkShuffleOptions" type="checkbox" ${state.settings.shuffleOptions ? 'checked' : ''} class="w-4 h-4 rounded accent-indigo-600" /><span>Đảo A-B-C-D</span></label>
+                <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer text-[11px] font-bold"><input id="chkAutoFullscreen" type="checkbox" ${state.settings.autoFullscreen !== false ? 'checked' : ''} class="w-4 h-4 rounded accent-indigo-600" /><span>Toàn màn hình</span></label>
+              </div>
+              <div class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                <div class="text-[11px] font-extrabold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Giao diện Phòng thi Học sinh (Học sinh không tự chỉnh)</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Kiểu hiển thị đề:</label>
+                    <select id="selTeacherExamViewMode" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                      <option value="full" ${(state.settings.defaultExamViewMode || 'full') === 'full' ? 'selected' : ''}>Hiện tất cả các câu</option>
+                      <option value="single" ${state.settings.defaultExamViewMode === 'single' ? 'selected' : ''}>Từng câu một</option>
+                      <option value="section" ${state.settings.defaultExamViewMode === 'section' ? 'selected' : ''}>Theo từng phần I / II / III</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Mục lục câu hỏi (OMR):</label>
+                    <select id="selTeacherShowOmr" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                      <option value="show" ${state.settings.showExamOmr !== false ? 'selected' : ''}>Hiện thanh mục lục câu</option>
+                      <option value="hide" ${state.settings.showExamOmr === false ? 'selected' : ''}>Ẩn mục lục câu (Tối giản)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Cỡ chữ đề thi:</label>
+                    <select id="selTeacherExamFontSize" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                      <option value="normal" ${(state.settings.examFontSize || 'normal') === 'normal' ? 'selected' : ''}>Tiêu chuẩn (A)</option>
+                      <option value="lg" ${state.settings.examFontSize === 'lg' ? 'selected' : ''}>Cỡ lớn (A+)</option>
+                      <option value="xl" ${state.settings.examFontSize === 'xl' ? 'selected' : ''}>Rất lớn (A++)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Kiểu chữ &amp; Công thức:</label>
+                    <select id="selTeacherLatexFontSync" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                      <option value="latex" ${state.settings.latexFontSync !== false ? 'selected' : ''}>Đồng bộ LaTeX (STIX Two)</option>
+                      <option value="sans" ${state.settings.latexFontSync === false ? 'selected' : ''}>Chữ Sans hiện đại</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-6 space-y-4">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="list-checks" class="w-4 h-4 text-amber-600"></i> Danh sách Đề Thi Thử (${(state.portalData.mockExams || []).length})</h3>
+                <span class="text-[10px] font-bold text-slate-400">Bấm 2 lần để xóa an toàn</span>
+              </div>
+              <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                ${(state.portalData.mockExams || []).length ? (state.portalData.mockExams || []).map(m => {
+                  const mKey = 'mock:' + m.examCode;
+                  const isSel = target && target.key === mKey;
+                  return `
+                    <div class="p-2.5 rounded-xl border ${isSel ? 'border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40'} flex items-center justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <div class="text-xs font-extrabold truncate">Mã ${escapeHtml(m.examCode)} — ${escapeHtml(m.title)}</div>
+                        <div class="text-[10px] font-semibold text-slate-500">${(m.questions || []).length} câu (${m.durationMinutes || 90} phút)</div>
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" data-pick-target="${escapeHtml(mKey)}" class="js-admin-pick-target px-2.5 py-1 rounded-lg ${isSel ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200'} text-[11px] font-bold">Chọn</button>
+                        <button type="button" data-del-mock="${escapeHtml(m.examCode)}" class="js-admin-del-mock px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-[11px] font-extrabold transition">Xóa</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('') : '<p class="text-xs text-slate-400 text-center py-3">Chưa có đề thi thử nào</p>'}
+              </div>
+            </div>
+            ${state.adminRole === 'owner' ? `
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm">
+                <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-rose-600"></i> Bảo mật Admin &amp; Cấp quyền Giáo viên</h3>
+                <div class="space-y-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div class="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">Đổi mật khẩu Admin chính (mã hóa SHA-256)</div>
+                  <input id="inpCurAdminPass" type="password" autocomplete="current-password" placeholder="Mật khẩu Admin hiện tại" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
+                  <div class="grid grid-cols-2 gap-2">
+                    <input id="inpNewAdminPass" type="password" autocomplete="new-password" placeholder="Mật khẩu mới (≥ 4 ký tự)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
+                    <input id="inpConfirmAdminPass" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu mới" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
+                  </div>
+                  <button id="btnChangeAdminPass" type="button" class="w-full py-2 rounded-xl bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 text-white text-xs font-extrabold">Cập nhật mật khẩu Admin</button>
+                </div>
+                <div class="space-y-2.5">
+                  <div class="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">Giáo viên cộng tác (${(state.settings.collaborators || []).length})</div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <input id="inpCollabName" type="text" placeholder="Tên GV (VD: Cô Lan)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
+                    <input id="inpCollabPass" type="password" autocomplete="new-password" placeholder="Mật khẩu riêng (≥ 4 ký tự)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
+                  </div>
+                  <button id="btnAddCollab" type="button" class="w-full py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold">+ Cấp quyền chỉnh sửa</button>
+                  <div class="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                    ${(state.settings.collaborators || []).length ? (state.settings.collaborators || []).map(c => `
+                      <div class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-2">
+                        <div class="min-w-0"><div class="text-xs font-extrabold truncate">${escapeHtml(c.name)}</div><div class="text-[10px] font-bold ${c.active !== false ? 'text-emerald-600' : 'text-amber-600'}">${c.active !== false ? 'Đang hoạt động' : 'Đang tạm khóa'}</div></div>
+                        <div class="flex items-center gap-1 shrink-0">
+                          <button type="button" data-toggle-collab="${escapeHtml(c.id)}" class="js-toggle-collab px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-[10px] font-bold">${c.active !== false ? 'Khóa' : 'Mở'}</button>
+                          <button type="button" data-del-collab="${escapeHtml(c.id)}" class="js-del-collab px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-[10px] font-extrabold transition">Thu hồi</button>
+                        </div>
+                      </div>
+                    `).join('') : '<p class="text-[11px] text-slate-400 text-center py-2">Chưa cấp quyền cho giáo viên cộng tác nào</p>'}
+                  </div>
+                </div>
+              </div>
+            ` : `<div class="bg-teal-50/60 dark:bg-teal-950/30 rounded-2xl border border-teal-200 dark:border-teal-800 p-4 text-xs text-teal-800 dark:text-teal-200 font-semibold">Bạn đang đăng nhập với quyền <b>Giáo viên cộng tác</b> (${escapeHtml(state.adminUserName || '')}).</div>`}
+          </div>
+        </main>
+        ` : `
         <main class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
           <!-- Left Column -->
           <div class="lg:col-span-5 space-y-4">
@@ -7145,83 +7506,6 @@ function renderAdminView() {
               </details>
             </div>
 
-            <!-- Exam Room Policy, Shuffle & Result Visibility Card -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
-              <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="sliders" class="w-4 h-4 text-indigo-600"></i> Cấu hình Phòng thi, Trộn đề &amp; Xem kết quả</h3>
-              <div>
-                <label class="block text-[11px] font-bold text-slate-500 mb-1">Sau khi học sinh nộp bài:</label>
-                <select id="selResultDisplayMode" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                  <option value="SCORE_AND_ANSWER" ${(state.settings.resultDisplayMode || 'SCORE_AND_ANSWER') === 'SCORE_AND_ANSWER' ? 'selected' : ''}>Xem điểm và xem đáp án (đầy đủ)</option>
-                  <option value="SCORE_ONLY" ${state.settings.resultDisplayMode === 'SCORE_ONLY' ? 'selected' : ''}>Chỉ xem điểm (ẩn đáp án &amp; lời giải)</option>
-                  <option value="ANSWER_ONLY" ${state.settings.resultDisplayMode === 'ANSWER_ONLY' ? 'selected' : ''}>Chỉ xem đáp án &amp; lời giải (ẩn điểm)</option>
-                  <option value="HIDE_ALL" ${state.settings.resultDisplayMode === 'HIDE_ALL' ? 'selected' : ''}>Ẩn cả điểm lẫn đáp án (chỉ báo đã nộp)</option>
-                </select>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label class="block text-[11px] font-bold text-slate-500 mb-1">Chống đổi tab:</label>
-                  <select id="selAntiCheatMode" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                    <option value="WARN_LIMIT" ${getEffectiveAntiCheatMode() === 'WARN_LIMIT' ? 'selected' : ''}>Khuyến cáo cảnh báo</option>
-                    <option value="STRICT" ${getEffectiveAntiCheatMode() === 'STRICT' ? 'selected' : ''}>Nghiêm ngặt (0đ ngay)</option>
-                    <option value="FREE" ${getEffectiveAntiCheatMode() === 'FREE' ? 'selected' : ''}>Tự do (chỉ nhắc nhẹ)</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-[11px] font-bold text-slate-500 mb-1">Số lần cảnh báo tối đa:</label>
-                  <input id="inpMaxTabWarnings" type="number" min="1" max="10" value="${Number(state.settings.maxTabWarnings) || 3}" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-center" />
-                </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer text-[11px] font-bold">
-                  <input id="chkShuffleQuestions" type="checkbox" ${state.settings.shuffleQuestions ? 'checked' : ''} class="w-4 h-4 rounded accent-indigo-600" />
-                  <span>Đảo câu hỏi</span>
-                </label>
-                <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer text-[11px] font-bold">
-                  <input id="chkShuffleOptions" type="checkbox" ${state.settings.shuffleOptions ? 'checked' : ''} class="w-4 h-4 rounded accent-indigo-600" />
-                  <span>Đảo A-B-C-D</span>
-                </label>
-                <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer text-[11px] font-bold">
-                  <input id="chkAutoFullscreen" type="checkbox" ${state.settings.autoFullscreen !== false ? 'checked' : ''} class="w-4 h-4 rounded accent-indigo-600" />
-                  <span>Toàn màn hình</span>
-                </label>
-              </div>
-              <div class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
-                <div class="text-[11px] font-extrabold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Giao diện Phòng thi Học sinh (Học sinh không tự chỉnh)</div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Kiểu hiển thị đề thi:</label>
-                    <select id="selTeacherExamViewMode" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                      <option value="full" ${(state.settings.defaultExamViewMode || 'full') === 'full' ? 'selected' : ''}>Hiện tất cả câu (Cuộn toàn đề)</option>
-                      <option value="single" ${state.settings.defaultExamViewMode === 'single' ? 'selected' : ''}>Từng câu tập trung (1 câu/màn hình)</option>
-                      <option value="section" ${state.settings.defaultExamViewMode === 'section' ? 'selected' : ''}>Chia theo từng Phần (I / II / III)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Mục lục câu hỏi (Bảng OMR):</label>
-                    <select id="selTeacherShowOmr" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                      <option value="show" ${state.settings.showExamOmr !== false ? 'selected' : ''}>Bật hiển thị bên cạnh đề thi</option>
-                      <option value="hide" ${state.settings.showExamOmr === false ? 'selected' : ''}>Tắt (Mở rộng đề thi 100%)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Cỡ chữ đề thi:</label>
-                    <select id="selTeacherExamFontSize" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                      <option value="normal" ${(state.settings.examFontSize || 'normal') === 'normal' ? 'selected' : ''}>Vừa (Tiêu chuẩn)</option>
-                      <option value="lg" ${state.settings.examFontSize === 'lg' ? 'selected' : ''}>Lớn</option>
-                      <option value="xl" ${state.settings.examFontSize === 'xl' ? 'selected' : ''}>Rất lớn</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Kiểu chữ &amp; Công thức Toán:</label>
-                    <select id="selTeacherLatexFontSync" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                      <option value="latex" ${state.settings.latexFontSync !== false ? 'selected' : ''}>Đồng bộ LaTeX (STIX Two Text)</option>
-                      <option value="sans" ${state.settings.latexFontSync === false ? 'selected' : ''}>Font Sans hiện đại</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            </div>
-
             <!-- Add New Lesson / Chapter Tool -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
               <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="folder-plus" class="w-4 h-4 text-teal-600"></i> Thêm Bài Học / Đề Mới (Tự chạy PDF đã chọn)</h3>
@@ -7243,73 +7527,6 @@ function renderAdminView() {
               <button id="btnAddNewLesson" type="button" class="w-full py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold shadow">+ Thêm vào Chương trình &amp; Chạy tách PDF</button>
             </div>
 
-            <!-- Visual Mock Exams Manager (Quick Pick + 2-Click Delete) -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
-              <div class="flex items-center justify-between gap-2">
-                <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="list-checks" class="w-4 h-4 text-amber-600"></i> Danh sách Đề Thi Thử (${(state.portalData.mockExams || []).length})</h3>
-                <span class="text-[10px] font-bold text-slate-400">Bấm 2 lần để xóa an toàn</span>
-              </div>
-              <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
-                ${(state.portalData.mockExams || []).length ? (state.portalData.mockExams || []).map(m => {
-                  const mKey = 'mock:' + m.examCode;
-                  const isSel = target && target.key === mKey;
-                  return `
-                    <div class="p-2.5 rounded-xl border ${isSel ? 'border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40'} flex items-center justify-between gap-2">
-                      <div class="min-w-0 flex-1">
-                        <div class="text-xs font-extrabold truncate">Mã ${escapeHtml(m.examCode)} — ${escapeHtml(m.title)}</div>
-                        <div class="text-[10px] font-semibold text-slate-500">${(m.questions || []).length} câu (${m.durationMinutes || 90} phút)</div>
-                      </div>
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" data-pick-target="${escapeHtml(mKey)}" class="js-admin-pick-target px-2.5 py-1 rounded-lg ${isSel ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200'} text-[11px] font-bold">Chọn</button>
-                        <button type="button" data-del-mock="${escapeHtml(m.examCode)}" class="js-admin-del-mock px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-[11px] font-extrabold transition">Xóa</button>
-                      </div>
-                    </div>
-                  `;
-                }).join('') : '<p class="text-xs text-slate-400 text-center py-3">Chưa có đề thi thử nào</p>'}
-              </div>
-            </div>
-
-            ${state.adminRole === 'owner' ? `
-              <!-- Owner-Only Security: Change Admin Password & Grant Collaborator Access -->
-              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm">
-                <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-rose-600"></i> Bảo mật Admin &amp; Cấp quyền Giáo viên</h3>
-                <div class="space-y-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div class="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">Đổi mật khẩu Admin chính (mã hóa SHA-256, không lộ mật khẩu gốc)</div>
-                  <input id="inpCurAdminPass" type="password" autocomplete="current-password" placeholder="Mật khẩu Admin hiện tại" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
-                  <div class="grid grid-cols-2 gap-2">
-                    <input id="inpNewAdminPass" type="password" autocomplete="new-password" placeholder="Mật khẩu mới (≥ 4 ký tự)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
-                    <input id="inpConfirmAdminPass" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu mới" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
-                  </div>
-                  <button id="btnChangeAdminPass" type="button" class="w-full py-2 rounded-xl bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 text-white text-xs font-extrabold">Cập nhật mật khẩu Admin</button>
-                </div>
-                <div class="space-y-2.5">
-                  <div class="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">Cấp quyền chỉnh sửa cho Giáo viên cộng tác (${(state.settings.collaborators || []).length})</div>
-                  <div class="grid grid-cols-2 gap-2">
-                    <input id="inpCollabName" type="text" placeholder="Tên GV (VD: Cô Lan)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
-                    <input id="inpCollabPass" type="password" autocomplete="new-password" placeholder="Mật khẩu riêng (≥ 4 ký tự)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />
-                  </div>
-                  <button id="btnAddCollab" type="button" class="w-full py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold">+ Cấp quyền chỉnh sửa</button>
-                  <div class="space-y-1.5 max-h-44 overflow-y-auto pr-1">
-                    ${(state.settings.collaborators || []).length ? (state.settings.collaborators || []).map(c => `
-                      <div class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-2">
-                        <div class="min-w-0">
-                          <div class="text-xs font-extrabold truncate">${escapeHtml(c.name)}</div>
-                          <div class="text-[10px] font-bold ${c.active !== false ? 'text-emerald-600' : 'text-amber-600'}">${c.active !== false ? 'Đang hoạt động' : 'Đang tạm khóa'}</div>
-                        </div>
-                        <div class="flex items-center gap-1 shrink-0">
-                          <button type="button" data-toggle-collab="${escapeHtml(c.id)}" class="js-toggle-collab px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-[10px] font-bold">${c.active !== false ? 'Khóa' : 'Mở'}</button>
-                          <button type="button" data-del-collab="${escapeHtml(c.id)}" class="js-del-collab px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-[10px] font-extrabold transition">Thu hồi</button>
-                        </div>
-                      </div>
-                    `).join('') : '<p class="text-[11px] text-slate-400 text-center py-2">Chưa cấp quyền cho giáo viên cộng tác nào</p>'}
-                  </div>
-                </div>
-              </div>
-            ` : `
-              <div class="bg-teal-50/60 dark:bg-teal-950/30 rounded-2xl border border-teal-200 dark:border-teal-800 p-4 text-xs text-teal-800 dark:text-teal-200 font-semibold">
-                Bạn đang đăng nhập với quyền <b>Giáo viên cộng tác</b> (${escapeHtml(state.adminUserName || '')}): được toàn quyền nạp PDF, biên tập câu hỏi, cắt hình 300 DPI / TikZ và xuất file HTML/LaTeX/Excel.
-              </div>
-            `}
           </div>
 
           <!-- Right Column -->
@@ -7446,116 +7663,6 @@ function renderAdminView() {
               ` : '<p class="text-xs text-slate-400">Bài học này chưa có câu hỏi nào</p>')}
             </div>
 
-            <!-- Responsive Scoreboard & Framed Analytics (Desktop Table + Mobile Card View < 768px) -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-600"></i> Điểm Online &amp; Thống kê chi tiết (${state.results.length})</h3>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <button id="btnSyncCloudResults" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold">Đồng bộ Online</button>
-                  ${state.results.length ? `<button id="btnClearResultsAdmin" type="button" class="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 border border-rose-200 dark:border-rose-800 text-[11px] font-bold">Xóa bảng điểm thử</button>` : ''}
-                  ${state.adminRole === 'owner' ? `<button id="btnResetDefaultPortal" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold">Khôi phục gốc</button>` : ''}
-                </div>
-              </div>
-              ${state.results.length ? `<input id="inpFilterResultsAdmin" type="text" value="${escapeHtml(state.adminResultQuery || '')}" placeholder="Lọc nhanh theo tên học sinh, lớp hoặc mã đề..." class="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold" />` : ''}
-              ${state.results.length ? (() => {
-                const tot = state.results.length;
-                const scArr = state.results.map(r => Number(r.score || 0));
-                const avgAll = (scArr.reduce((a, b) => a + b, 0) / tot).toFixed(2);
-                const avg1 = (state.results.reduce((a, r) => a + Number(r.p1 || 0), 0) / tot).toFixed(2);
-                const avg2 = (state.results.reduce((a, r) => a + Number(r.p2 || 0), 0) / tot).toFixed(2);
-                const avg3 = (state.results.reduce((a, r) => a + Number(r.p3 || 0), 0) / tot).toFixed(2);
-                const gCnt = scArr.filter(x => x >= 8).length;
-                const kCnt = scArr.filter(x => x >= 6.5 && x < 8).length;
-                const tCnt = scArr.filter(x => x >= 5 && x < 6.5).length;
-                const yCnt = scArr.filter(x => x < 5).length;
-                return `
-                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                    <div class="p-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/30">
-                      <div class="text-[10px] font-bold text-slate-500">Điểm TB chung</div>
-                      <div class="text-lg font-black text-indigo-700 dark:text-indigo-300">${avgAll}</div>
-                    </div>
-                    <div class="p-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30">
-                      <div class="text-[10px] font-bold text-slate-500">TB Phần I / II / III</div>
-                      <div class="text-xs font-black text-emerald-700 dark:text-emerald-300 mt-1">${avg1} — ${avg2} — ${avg3}</div>
-                    </div>
-                    <div class="p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30">
-                      <div class="text-[10px] font-bold text-slate-500">Giỏi / Khá</div>
-                      <div class="text-sm font-black text-amber-700 dark:text-amber-300 mt-0.5">${gCnt} Giỏi — ${kCnt} Khá</div>
-                    </div>
-                    <div class="p-3 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/30">
-                      <div class="text-[10px] font-bold text-slate-500">TB / Yếu</div>
-                      <div class="text-sm font-black text-rose-700 dark:text-rose-300 mt-0.5">${tCnt} TB — ${yCnt} Yếu</div>
-                    </div>
-                  </div>
-                  <!-- Desktop Framed Table -->
-                  <div class="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
-                    <table class="w-full text-xs text-left border-collapse">
-                      <thead>
-                        <tr class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700">
-                          <th class="py-2 px-2.5 border-r border-slate-200 dark:border-slate-700">Học sinh</th>
-                          <th class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center">Lớp</th>
-                          <th class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center">Đúng / Sai</th>
-                          <th class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center">P1 — P2 — P3</th>
-                          <th class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-right">Tổng</th>
-                          <th class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center">Xếp loại</th>
-                          <th class="py-2 px-2 text-center">Chi tiết</th>
-                        </tr>
-                      </thead>
-                      <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
-                        ${state.results.map((r, rIdx) => ({ r, rIdx })).filter(x => !state.adminResultQuery || `${x.r.student} ${x.r.cls} ${x.r.examCode} ${x.r.lesson}`.toLowerCase().includes(state.adminResultQuery.toLowerCase())).slice(0, 30).map(({ r, rIdx }) => {
-                          const cols = Array.isArray(r.qCols) ? r.qCols : [];
-                          const okC = typeof r.correctCount === 'number' ? r.correctCount : cols.filter(c => String(c).includes('(Đ)')).length;
-                          const badC = typeof r.wrongCount === 'number' ? r.wrongCount : Math.max(0, cols.length - okC);
-                          const rk = r.rank || computeResultRank(r.score);
-                          return `
-                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                              <td class="py-2 px-2.5 border-r border-slate-200 dark:border-slate-700">
-                                <div class="font-bold">${escapeHtml(r.student)}</div>
-                                <div class="text-[10px] text-slate-400 truncate max-w-[180px]">${escapeHtml(r.lesson)}</div>
-                              </td>
-                              <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center font-semibold">${escapeHtml(r.cls)}</td>
-                              <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center font-bold">
-                                <span class="text-emerald-600">${okC}Đ</span> / <span class="text-rose-600">${badC}S</span>
-                              </td>
-                              <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center text-[11px] font-semibold">
-                                ${Number(r.p1 || 0).toFixed(2)} — ${Number(r.p2 || 0).toFixed(2)} — ${Number(r.p3 || 0).toFixed(2)}
-                              </td>
-                              <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-right font-black ${Number(r.score) >= 5 ? 'text-emerald-600' : 'text-rose-600'}">${Number(r.score).toFixed(2)}</td>
-                              <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-700 text-center font-bold">${escapeHtml(rk)}</td>
-                              <td class="py-2 px-2 text-center">
-                                <button type="button" data-res-idx="${rIdx}" class="js-view-student-diag px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-600 text-indigo-700 dark:text-indigo-300 hover:text-white border border-indigo-200 dark:border-indigo-800 text-[10px] font-extrabold transition">Nhận xét</button>
-                              </td>
-                            </tr>
-                          `;
-                        }).join('')}
-                      </tbody>
-                    </table>
-                  </div>
-                  <!-- Mobile Card View (< 768px) -->
-                  <div class="md:hidden space-y-2">
-                    ${state.results.map((r, rIdx) => ({ r, rIdx })).filter(x => !state.adminResultQuery || `${x.r.student} ${x.r.cls} ${x.r.examCode} ${x.r.lesson}`.toLowerCase().includes(state.adminResultQuery.toLowerCase())).slice(0, 30).map(({ r, rIdx }) => {
-                      const cols = Array.isArray(r.qCols) ? r.qCols : [];
-                      const okC = typeof r.correctCount === 'number' ? r.correctCount : cols.filter(c => String(c).includes('(Đ)')).length;
-                      const badC = typeof r.wrongCount === 'number' ? r.wrongCount : Math.max(0, cols.length - okC);
-                      const rk = r.rank || computeResultRank(r.score);
-                      return `
-                        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
-                          <div class="min-w-0">
-                            <div class="font-extrabold truncate">${escapeHtml(r.student)} (${escapeHtml(r.cls)}) — ${escapeHtml(rk)}</div>
-                            <div class="text-[11px] font-bold text-slate-600 dark:text-slate-300">${okC} đúng / ${badC} sai — P1: ${Number(r.p1 || 0).toFixed(2)} — P2: ${Number(r.p2 || 0).toFixed(2)} — P3: ${Number(r.p3 || 0).toFixed(2)}</div>
-                            <div class="text-[10px] text-slate-400 truncate">${escapeHtml(r.lesson)}</div>
-                          </div>
-                          <div class="flex flex-col items-end gap-1 shrink-0">
-                            <span class="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-black">${Number(r.score).toFixed(2)}đ</span>
-                            <button type="button" data-res-idx="${rIdx}" class="js-view-student-diag px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">Nhận xét</button>
-                          </div>
-                        </div>
-                      `;
-                    }).join('')}
-                  </div>
-                `;
-              })() : '<p class="text-xs text-slate-400 italic">Chưa có lượt nộp bài kiểm tra nào</p>'}
-            </div>
           </div>
         </main>
         `}
@@ -9819,7 +9926,7 @@ function renderAdminView() {
         idbStatus.textContent = 'Chưa có đề nào được chọn — hãy chọn PDF rồi bấm "+ Thêm vào Chương trình & Chạy tách PDF"';
       }
 
-      document.getElementById('selAdminTarget').addEventListener('change', (e) => { state.adminSelectedTarget = e.target.value; state.adminSelectedQIdx = 0; renderApp(); });
+      document.getElementById('selAdminTarget')?.addEventListener('change', (e) => { state.adminSelectedTarget = e.target.value; state.adminSelectedQIdx = 0; renderApp(); });
 
       // Safe 2-click Delete selected Mock Exam or Lesson (no browser confirm() popup)
       const btnDelTarget = document.getElementById('btnDeleteAdminTarget');
@@ -9946,8 +10053,8 @@ function renderAdminView() {
         showToast('Đã khôi phục nguyên bản 31 bài học và Đề thi thử Mã 2008!', 'success');
         renderApp();
       });
-      document.getElementById('selAdminQuestion').addEventListener('change', (e) => { state.adminSelectedQIdx = Number(e.target.value); renderApp(); });
-      document.getElementById('inpGeminiKey').addEventListener('change', (e) => {
+      document.getElementById('selAdminQuestion')?.addEventListener('change', (e) => { state.adminSelectedQIdx = Number(e.target.value); renderApp(); });
+      document.getElementById('inpGeminiKey')?.addEventListener('change', (e) => {
         state.settings.geminiApiKey = e.target.value.trim();
         safeSet(STORAGE_KEYS.SETTINGS, state.settings);
         showToast('Đã lưu Gemini API Key vào trình duyệt giáo viên', 'success');
@@ -10195,7 +10302,7 @@ Chỉ trả về JSON thuần.`;
       }
 
       // Stage PDF file immediately into memory + IndexedDB (never overwrites existing exam until user clicks Run or Add New)
-      document.getElementById('inpPdfFile').addEventListener('change', async (e) => {
+      document.getElementById('inpPdfFile')?.addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
         const statusEl = document.getElementById('pdfConvertStatus');
@@ -10294,7 +10401,7 @@ Chỉ trả về JSON thuần.`;
       }
 
       // Add New Mock Exam or Lesson / Chapter AND auto-run PDF conversion if a PDF was uploaded!
-      document.getElementById('btnAddNewLesson').addEventListener('click', async () => {
+      document.getElementById('btnAddNewLesson')?.addEventListener('click', async () => {
         const gKey = document.getElementById('selNewGrade').value;
         const badge = (document.getElementById('inpNewBadge').value || (gKey === 'mock' ? String(Date.now()).slice(-4) : 'Bài mới')).trim();
         const chTitle = (document.getElementById('inpNewChapterTitle').value || '').trim();
@@ -10356,11 +10463,11 @@ Chỉ trả về JSON thuần.`;
       });
 
       // 1-Click Batch Auto-Crop ALL Missing 300 DPI Figures from IndexedDB PDF (Exact Single-Page Vision)
-      document.getElementById('btnBatchAutoCropHD').addEventListener('click', async () => {
+      document.getElementById('btnBatchAutoCropHD')?.addEventListener('click', async () => {
         if (!target) { showToast('Chưa có đề hoặc bài học nào được chọn', 'warning'); return; }
         const loaded = await ensureLoadedPdf(target.key);
         if (!loaded || !loaded.pdfDoc) { showToast('Chưa có PDF trong IndexedDB — hãy nạp PDF 1 lần trước', 'warning'); return; }
-        const apiKey = (document.getElementById('inpGeminiKey').value || state.settings.geminiApiKey || '').trim();
+        const apiKey = ((document.getElementById('inpGeminiKey')?.value || '') || state.settings.geminiApiKey || '').trim();
         if (!apiKey) { showToast('Cần nhập Gemini API Key', 'warning'); return; }
         const figRegex = /hình\s*vẽ|đồ\s*thị|bảng\s*biến\s*thiên|hình\s*bên|hình\s*dưới|bảng\s*sau|biểu\s*đồ|sơ\s*đồ/i;
         const missingIdxs = qs.map((q, i) => (!q.image && figRegex.test(q.question || q.stem || '')) ? i : -1).filter(i => i >= 0);
@@ -10382,7 +10489,7 @@ Chỉ trả về JSON thuần.`;
       if (btnAutoCrop && curQ) btnAutoCrop.addEventListener('click', async () => {
         const loaded = await ensureLoadedPdf(target.key);
         if (!loaded || !loaded.pdfDoc) { showToast('Chưa có PDF trong IndexedDB — hãy nạp PDF 1 lần trước', 'warning'); return; }
-        const apiKey = (document.getElementById('inpGeminiKey').value || state.settings.geminiApiKey || '').trim();
+        const apiKey = ((document.getElementById('inpGeminiKey')?.value || '') || state.settings.geminiApiKey || '').trim();
         if (!apiKey) { showToast('Cần nhập Gemini API Key', 'warning'); return; }
         const lbl = formatQuestionPdfLabel(curQ, qIdx);
         showToast(`Đang dò đúng trang và cắt hình 300 DPI cho ${lbl}...`, 'info');
@@ -10788,7 +10895,7 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
         const loaded = await ensureLoadedPdf(target.key);
         const hasRaster = !!(curQ.imageRaster || String(curQ.image || '').startsWith('data:image'));
         if (!hasRaster && (!loaded || !loaded.pdfDoc)) { showToast('Chưa có ảnh 300 DPI hoặc PDF gốc trong IndexedDB', 'warning'); return; }
-        const apiKey = (document.getElementById('inpGeminiKey').value || state.settings.geminiApiKey || '').trim();
+        const apiKey = ((document.getElementById('inpGeminiKey')?.value || '') || state.settings.geminiApiKey || '').trim();
         if (!apiKey) { showToast('Cần nhập Gemini API Key', 'warning'); return; }
         const lbl = formatQuestionPdfLabel(curQ, qIdx);
         showToast(`Gemini bản cao nhất (4 Carbon / Neon — Phân tích sâu) đang dựng hình TikZ & SVG cho ${lbl}...`, 'info');
@@ -10872,7 +10979,7 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
       const btnBatchTikz = document.getElementById('btnBatchVectorizeTikz');
       if (btnBatchTikz) btnBatchTikz.addEventListener('click', async () => {
         if (!target) { showToast('Chưa có đề hoặc bài học nào được chọn', 'warning'); return; }
-        const apiKey = (document.getElementById('inpGeminiKey').value || state.settings.geminiApiKey || '').trim();
+        const apiKey = ((document.getElementById('inpGeminiKey')?.value || '') || state.settings.geminiApiKey || '').trim();
         if (!apiKey) { showToast('Cần nhập Gemini API Key', 'warning'); return; }
         const loaded = await ensureLoadedPdf(target.key);
         const figIdxs = qs.map((q, i) => ({ q, i })).filter(x => {
@@ -10988,7 +11095,7 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
       const btnManual = document.getElementById('btnManualCropHD');
       if (btnManual && curQ) btnManual.addEventListener('click', async () => {
         const loaded = await ensureLoadedPdf(target.key);
-        const apiKey = (document.getElementById('inpGeminiKey').value || state.settings.geminiApiKey || '').trim();
+        const apiKey = ((document.getElementById('inpGeminiKey')?.value || '') || state.settings.geminiApiKey || '').trim();
         let initialPage = (curQ.figure && curQ.figure.page) ? Number(curQ.figure.page) : 1;
         if (loaded && loaded.pdfDoc && (!curQ.figure || !curQ.figure.page)) {
           initialPage = await findBestPageForQuestion(loaded.pdfDoc, loaded.base64, apiKey, curQ, qIdx, 0);
@@ -11042,7 +11149,7 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
         });
       }
 
-      document.getElementById('btnExportTex').addEventListener('click', () => {
+      document.getElementById('btnExportTex')?.addEventListener('click', () => {
         if (!target) { showToast('Chưa có đề hoặc bài học nào để xuất LaTeX', 'warning'); return; }
         const titleText = target.isMock ? `${target.exam.title} (Mã đề ${target.exam.examCode})` : target.lesson.title;
         const lines = [
@@ -11108,8 +11215,36 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
         showToast('Đã xuất mã nguồn LaTeX chuẩn có sẵn TikZ (.tex)!', 'success');
       });
 
-      document.getElementById('btnExportExcelAdmin').addEventListener('click', exportResultsExcel3Sheets);
+      document.getElementById('btnExportExcelAdmin')?.addEventListener('click', exportResultsExcel3Sheets);
+      const btnExTab = document.getElementById('btnExportExcelScoresTab');
+      if (btnExTab) btnExTab.addEventListener('click', exportResultsExcel3Sheets);
 
+      document.getElementById('selScoreSortMode')?.addEventListener('change', (e) => {
+        state.adminResultSort = e.target.value;
+        renderApp();
+      });
+      document.getElementById('selScoreExamFilter')?.addEventListener('change', (e) => {
+        state.adminResultExamFilter = e.target.value;
+        renderApp();
+      });
+      document.querySelectorAll('.js-del-single-result').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.delRes);
+          if (btn.dataset.armed !== '1') {
+            btn.dataset.armed = '1';
+            btn.textContent = 'Xác nhận?';
+            btn.classList.add('bg-rose-600', 'text-white');
+            setTimeout(() => { if (btn.isConnected) { btn.dataset.armed = '0'; btn.textContent = 'Xóa'; btn.classList.remove('bg-rose-600', 'text-white'); } }, 3500);
+            return;
+          }
+          if (Number.isInteger(idx) && idx >= 0 && idx < state.results.length) {
+            state.results.splice(idx, 1);
+            safeSet(STORAGE_KEYS.RESULTS, state.results);
+            showToast('Đã xóa lượt điểm khỏi bảng lưu trữ', 'info');
+            renderApp();
+          }
+        });
+      });
       document.querySelectorAll('.js-view-student-diag').forEach(btn => {
         btn.addEventListener('click', () => {
           const r = state.results[Number(btn.dataset.resIdx)];
@@ -11118,12 +11253,26 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
           const titleEl = document.getElementById('diagModalTitle');
           const bodyEl = document.getElementById('diagModalBody');
           if (!modal || !bodyEl) return;
-          if (titleEl) titleEl.textContent = `Hồ sơ bài làm: ${r.student} (${r.cls}) — ${Number(r.score || 0).toFixed(2)} điểm`;
+          if (titleEl) titleEl.textContent = `Hồ sơ bài làm: ${r.student} (${r.cls}) — ${fmtVnNum(r.score || 0, 2)} điểm`;
+          const zaloText = [
+            `[TechMathEdu] Kết quả bài làm của em ${r.student} (${r.cls})`,
+            `- Đề: ${r.lesson || ('Mã ' + (r.examCode || ''))}`,
+            `- Tổng điểm: ${fmtVnNum(r.score || 0, 2)} / 10,00 (P1: ${fmtVnNum(r.p1 || 0, 2)}đ, P2: ${fmtVnNum(r.p2 || 0, 2)}đ, P3: ${fmtVnNum(r.p3 || 0, 2)}đ)`,
+            `- Xếp loại: ${r.rank || computeResultRank(r.score)}`,
+            r.weakTopicsText ? `- Chuyên đề cần củng cố: ${r.weakTopicsText}` : '',
+            r.teacherComment ? `- Nhận xét: ${r.teacherComment}` : ''
+          ].filter(Boolean).join('\n');
+          const copyBar = `<div class="mb-3 flex justify-end"><button id="btnCopyParentFeedback" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Sao chép nhận xét gửi Phụ huynh / Zalo</button></div>`;
           if (r.diagnostic) {
-            bodyEl.innerHTML = renderDiagnosticCardHtml(r.diagnostic, true);
+            bodyEl.innerHTML = copyBar + renderDiagnosticCardHtml(r.diagnostic, true);
           } else {
-            bodyEl.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 space-y-2"><div class="font-bold">${escapeHtml(r.teacherComment || 'Lượt thi cũ chưa lưu chi tiết từng chuyên đề.')}</div><div class="text-xs text-slate-500">Trạng thái: ${escapeHtml(r.status || 'Hoàn thành')}</div></div>`;
+            bodyEl.innerHTML = copyBar + `<div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 space-y-2"><div class="font-bold">${escapeHtml(r.teacherComment || 'Lượt thi cũ chưa lưu chi tiết từng chuyên đề.')}</div><div class="text-xs text-slate-500">Trạng thái: ${escapeHtml(r.status || 'Hoàn thành')}</div></div>`;
           }
+          document.getElementById('btnCopyParentFeedback')?.addEventListener('click', () => {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(zaloText).then(() => showToast('Đã sao chép nhận xét gửi Phụ huynh / Zalo!', 'success')).catch(() => showToast('Không thể truy cập Clipboard', 'warning'));
+            }
+          });
           modal.classList.remove('hidden');
           modal.classList.add('flex');
           if (window.lucide) window.lucide.createIcons();
@@ -11228,7 +11377,7 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
         });
       });
 
-      document.getElementById('btnExportStandaloneHtml').addEventListener('click', () => {
+      document.getElementById('btnExportStandaloneHtml')?.addEventListener('click', () => {
         try {
           const clone = document.documentElement.cloneNode(true);
           const rEl = clone.querySelector('#appRoot'); if (rEl) rEl.innerHTML = '';
@@ -11251,7 +11400,17 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
 
     // Boot App (+ restore IndexedDB backup if localStorage was bypassed + check ?admin=1)
     window.addEventListener('DOMContentLoaded', async () => {
-      const idbBackup = await loadFromIdbStore('portal_state', 'PORTAL_DATA_BACKUP');
+      const idbResultsBackup = await loadFromIdbStore('portal_state', 'RESULTS_BACKUP');
+        if (Array.isArray(idbResultsBackup) && idbResultsBackup.length > 0) {
+          const seenR = new Set((state.results || []).map(r => `${r.time}|${r.student}|${r.examCode}|${Number(r.score || 0).toFixed(2)}`));
+          let restoredR = 0;
+          idbResultsBackup.forEach(r => {
+            const k = `${r.time}|${r.student}|${r.examCode}|${Number(r.score || 0).toFixed(2)}`;
+            if (!seenR.has(k)) { seenR.add(k); state.results.push(r); restoredR++; }
+          });
+          if (restoredR > 0) renderApp();
+        }
+        const idbBackup = await loadFromIdbStore('portal_state', 'PORTAL_DATA_BACKUP');
       const bootEl = document.getElementById('tmePortalBootstrap');
       let hasBoot = false;
       try { hasBoot = !!(JSON.parse(bootEl ? bootEl.textContent : '{}').portalData); } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }

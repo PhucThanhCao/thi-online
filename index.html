@@ -13,7 +13,10 @@
       darkMode: 'class',
       theme: {
         extend: {
-          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          fontFamily: {
+            sans: ['"Be Vietnam Pro"', 'Inter', 'system-ui', 'sans-serif'],
+            math: ['"STIX Two Text"', '"Times New Roman"', 'Georgia', 'serif']
+          },
           colors: {
             sapphire: { 950: '#07142e', 900: '#0c214a', 800: '#12336e', 700: '#1a4999' },
             brand: { 50: '#eff6ff', 100: '#dbeafe', 500: '#0284c7', 600: '#0369a1', 700: '#1d4ed8' }
@@ -32,7 +35,7 @@
       options: {
         skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
       },
-      chtml: { matchFontHeight: true }
+      chtml: { matchFontHeight: true, scale: 1.0, mtextInheritFont: true }
     };
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
@@ -42,20 +45,76 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     html, body {
-      font-family: 'Inter', system-ui, sans-serif;
+      font-family: 'Be Vietnam Pro', 'Inter', system-ui, sans-serif;
       overflow-x: clip;
       max-width: 100vw;
+      -webkit-text-size-adjust: 100%;
+    }
+    .q-stem, .math-prose, .tme-latex-font {
+      font-family: 'STIX Two Text', 'Times New Roman', Georgia, serif;
+      line-height: 1.72;
+      font-kerning: normal;
+      overflow-wrap: break-word;
+      word-break: break-word;
     }
     mjx-container {
-      vertical-align: middle !important;
-      overflow: visible !important;
-      max-width: 100%;
+      display: inline-block;
+      vertical-align: -0.08em !important;
+      max-width: 100% !important;
+      overflow-x: auto !important;
+      overflow-y: hidden !important;
+      font-size: 1.02em !important;
+      line-height: 1 !important;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
     }
     mjx-container[display="true"] {
       display: block !important;
       overflow-x: auto !important;
       overflow-y: hidden !important;
-      padding: 4px 0;
+      padding: 6px 0;
+      margin: 6px 0 !important;
+      max-width: 100% !important;
+    }
+    mjx-assistive-mml {
+      pointer-events: none !important;
+    }
+    .option-btn > span, .option-btn > div {
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: break-word;
+      font-family: 'STIX Two Text', 'Times New Roman', Georgia, serif;
+      line-height: 1.55;
+    }
+    @media (max-width: 640px) {
+      .js-adaptive-options {
+        grid-template-columns: minmax(0, 1fr) !important;
+        width: 100% !important;
+        justify-content: stretch !important;
+      }
+      .option-btn {
+        width: 100% !important;
+        padding: 10px 11px !important;
+        font-size: 0.96em;
+      }
+      .q-stem {
+        font-size: 1em;
+        line-height: 1.75;
+      }
+      mjx-container {
+        font-size: 0.95em !important;
+        max-width: calc(100vw - 44px) !important;
+      }
+      mjx-container[display="true"] {
+        font-size: 0.92em !important;
+        max-width: calc(100vw - 44px) !important;
+      }
+      .math-table-wrap {
+        max-width: calc(100vw - 40px);
+        -webkit-overflow-scrolling: touch;
+      }
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     }
     .math-table-wrap { overflow-x: auto; max-width: 100%; margin: 12px 0; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff; }
     .dark .math-table-wrap { border-color: #334155; background: #0f172a; }
@@ -188,8 +247,8 @@
       letter-spacing: 0.005em;
     }
     .tme-latex-font mjx-container, .tme-latex-font .katex {
-      font-size: 1.04em !important;
-      vertical-align: -0.04em;
+      font-size: 1.03em !important;
+      vertical-align: -0.06em !important;
     }
     .tme-exam-protected {
       -webkit-user-select: none !important;
@@ -1120,6 +1179,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         }
         const m = measureGridNeed(grid);
         if (!m) return;
+        if (vw < 640) {
+          m.tier = 1;
+          measuredList.push(m);
+          return;
+        }
         const max4 = (m.containerW - gap * 3) / 4;
         const max2 = (m.containerW - gap) / 2;
         if (vw >= 640 && m.needW <= max4) {
@@ -2777,6 +2841,20 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       return n.toFixed(decimals).replace('.', ',');
     }
 
+    function computeResultRank(score) {
+      const s = Number(score);
+      if (!Number.isFinite(s) || s < 5) return 'Không đạt';
+      if (s >= 8) return 'Tốt';
+      if (s >= 6.5) return 'Khá';
+      return 'Đạt';
+    }
+
+    function normalizeResultRank(rank, score) {
+      const valid = ['Tốt', 'Khá', 'Đạt', 'Không đạt'];
+      if (valid.includes(rank)) return rank;
+      return computeResultRank(score);
+    }
+
     function toggleGlobalFullscreen() {
       try {
         if (document.fullscreenElement) {
@@ -3345,14 +3423,9 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
     });
 
     function renderTopHero() {
-      const completedCount = Object.values(state.progress.completedLessons || {}).filter(Boolean).length;
-      const totalLessons = ['12', '11', '10'].reduce((a, k) => a + countLessonsInGrade(k), 0);
-      const pct = totalLessons ? Math.round((completedCount / totalLessons) * 100) : 0;
-      const avgScore = state.progress.scoreCount ? fmtVnNum(state.progress.totalScoreSum / state.progress.scoreCount, 2) : '—';
-
       return `
         <header class="bg-gradient-to-r from-sapphire-950 via-sapphire-800 to-brand-700 text-white shadow-lg">
-          <div class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="flex items-center gap-3.5">
               <button id="btnLogoSecret" type="button" title="TechMathEdu" class="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 backdrop-blur flex items-center justify-center shrink-0 hover:bg-white/15 transition">
                 <svg viewBox="0 0 64 64" class="w-11 h-11" fill="none">
@@ -3371,21 +3444,16 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               </button>
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <h1 class="text-xl sm:text-2xl font-black tracking-tight">TECHMATH EDU — TOÁN HỌC VÀ GIÁO DỤC SỐ</h1>
-                  <span class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-extrabold">GDPT 2018</span><span class="px-2 py-0.5 rounded-full bg-sky-400/20 border border-sky-300/40 text-sky-100 text-[11px] font-extrabold">Triết lý T.E.C.H.M</span>
+                  <h1 class="text-xl sm:text-2xl font-black tracking-tight">TECHMATH EDU — TOÁN THPT 2027</h1>
+                  <span class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-extrabold">GDPT 2018</span>
                 </div>
-                <p class="text-xs sm:text-sm text-indigo-100/90 mt-0.5">Hệ sinh thái Bài giảng — Trình chiếu — Luyện tập — Kiểm tra chuẩn 2025+ — www.techmathedu.com</p>
+                <p class="text-xs sm:text-sm text-indigo-100/90 mt-0.5">Bài giảng, Luyện tập và Thi thử 2027 — www.techmathedu.com</p>
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <div class="flex items-center gap-3 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs">
-                <div><span class="text-indigo-200">Tiến độ:</span> <b class="text-emerald-300">${completedCount}/${totalLessons} (${pct}%)</b></div>
-                <div class="w-px h-4 bg-white/20"></div>
-                <div><span class="text-indigo-200">Điểm TB:</span> <b class="text-amber-300">${avgScore}</b></div>
-              </div>
               <button id="btnFontMinus" type="button" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-extrabold">A-</button>
               <button id="btnFontPlus" type="button" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-extrabold">A+</button>
-              <button id="btnGlobalFullscreen" type="button" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold transition">${(typeof document !== 'undefined' && (document.fullscreenElement || (document.body && document.body.classList.contains('tme-fs-mode')))) ? 'Thu gọn màn hình' : 'Toàn màn hình'}</button>
+              <button id="btnGlobalFullscreen" type="button" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold transition">${(typeof document !== 'undefined' && (document.fullscreenElement || (document.body && document.body.classList.contains('tme-fs-mode')))) ? 'Thu gọn' : 'Toàn màn hình'}</button>
               <button id="btnToggleDark" type="button" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold flex items-center gap-1">
                 <i data-lucide="${state.settings.darkMode ? 'sun' : 'moon'}" class="w-3.5 h-3.5"></i>
                 <span class="hidden sm:inline">${state.settings.darkMode ? 'Sáng' : 'Tối'}</span>
@@ -3407,19 +3475,12 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         return `<div class="p-10 text-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm text-slate-500">Không tìm thấy mã đề thi thử phù hợp</div>`;
       }
       return `
-        <div class="rounded-2xl bg-gradient-to-r from-sapphire-900 via-indigo-900 to-brand-700 text-white p-5 sm:p-6 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-extrabold mb-2">
-              <i data-lucide="award" class="w-3.5 h-3.5"></i> PHÒNG THI THỬ CHUẨN BỘ GD&amp;ĐT 2025+
-            </div>
-            <h2 class="text-lg sm:text-xl font-black">Kho Đề Thi Thử TN THPT 2027 — 22 Câu — 90 Phút</h2>
-            <p class="text-xs sm:text-sm text-indigo-100/90 mt-1">Chấm điểm tự động thang 10,00 — Kỷ luật chống gian lận STRICT — Phiếu điểm PDF A4 và Excel 3 sheet</p>
+        <div class="rounded-2xl bg-gradient-to-r from-sapphire-900 via-indigo-900 to-brand-700 text-white p-5 sm:p-6 shadow-md">
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-extrabold mb-2">
+            <i data-lucide="award" class="w-3.5 h-3.5"></i> PHÒNG THI THỬ 2027
           </div>
-          <div class="flex items-center gap-2 shrink-0 text-xs font-extrabold">
-            <span class="px-3 py-1.5 rounded-xl bg-white/15 border border-white/20">Phần I: 12 câu</span>
-            <span class="px-3 py-1.5 rounded-xl bg-white/15 border border-white/20">Phần II: 4 câu</span>
-            <span class="px-3 py-1.5 rounded-xl bg-white/15 border border-white/20">Phần III: 6 câu</span>
-          </div>
+          <h2 class="text-lg sm:text-xl font-black">Kho Đề Thi Thử 2027</h2>
+          <p class="text-xs sm:text-sm text-indigo-100/90 mt-1">Chấm tự động thang 10,00 — Phiếu OMR PDF và Excel 4 sheet</p>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           ${filtered.map(ex => {
@@ -3437,15 +3498,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                   <h3 class="font-black text-base text-slate-900 dark:text-white leading-snug">${escapeHtml(ex.title)}</h3>
                   <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">${escapeHtml(ex.organization || 'TechMathEdu')}</div>
                   <div class="text-[11px] font-bold text-slate-400">${escapeHtml(ex.year || 'Năm học 2026 - 2027')} — Thang điểm 10,00</div>
-                  <div class="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] font-bold">
-                    <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">P.I: ${p1} câu (3,0đ)</span>
-                    <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">P.II: ${p2} câu (4,0đ)</span>
-                    <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">P.III: ${p3} câu (3,0đ)</span>
-                  </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                   <button type="button" data-mock-code="${escapeHtml(ex.examCode)}" class="js-start-mock-exam flex-1 py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm">
-                    <i data-lucide="play-circle" class="w-4 h-4"></i> Vào phòng thi ${ex.durationMinutes || 90} phút
+                    <i data-lucide="play-circle" class="w-4 h-4"></i> Vào phòng thi
                   </button>
                   ${state.adminUnlocked ? `<button type="button" data-del-mock="${escapeHtml(ex.examCode)}" class="js-delete-mock-card py-2.5 px-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-xs font-extrabold transition">Xóa đề</button>` : ''}
                 </div>
@@ -3603,12 +3659,12 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               `).join('')}
               <button type="button" data-grade-tab="mock" class="js-grade-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 shrink-0 transition ${state.activeTab === 'mock' ? 'bg-amber-600 text-white shadow' : 'text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-950/60'}">
                 <i data-lucide="award" class="w-4 h-4"></i>
-                <span>Kho Đề Thi Thử 2027</span>
+                <span>Thi Thử 2027</span>
                 <span class="px-1.5 py-0.5 rounded-md text-[10px] ${state.activeTab === 'mock' ? 'bg-white/20 text-white' : 'bg-amber-200/70 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200'}">${mockCount} đề</span>
               </button>
               <button type="button" data-grade-tab="level" class="js-grade-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 shrink-0 whitespace-nowrap ${state.activeTab === 'level' ? 'bg-emerald-600 text-white shadow' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100'}">
                 <i data-lucide="layers" class="w-4 h-4"></i>
-                <span>Ôn theo Mức độ</span>
+                <span>Ôn Mức Độ</span>
               </button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -3625,33 +3681,6 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           </div>
         </div>
         <main class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4 flex-1">
-          ${(Array.isArray(state.results) && state.results.length > 0) ? (() => {
-            const dispMode = (state.settings && state.settings.resultDisplayMode) || 'SCORE_AND_ANSWER';
-            const canSeeScore = dispMode !== 'HIDE_ALL';
-            return `
-              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/60 p-4 shadow-sm space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                    <i data-lucide="history" class="w-4 h-4"></i> Lịch sử điểm đã lưu gần đây (${state.results.length} lượt)
-                  </div>
-                  <span class="text-[11px] font-semibold text-slate-400">Tự động lưu trên máy</span>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  ${state.results.slice(0, 6).map(r => `
-                    <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
-                      <div class="min-w-0">
-                        <div class="font-extrabold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(r.lesson || ('Đề ' + (r.examCode || '')))}</div>
-                        <div class="text-[10px] font-semibold text-slate-500 truncate">${escapeHtml(r.student || 'Học sinh')} (${escapeHtml(r.cls || '')}) — ${escapeHtml(r.time || '')}</div>
-                      </div>
-                      <span class="px-2.5 py-1 rounded-lg font-black shrink-0 ${canSeeScore ? (Number(r.score) >= 5 ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300') : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'}">
-                        ${canSeeScore ? fmtVnNum(r.score || 0, 2) + 'đ' : 'Đã nộp'}
-                      </span>
-                    </div>
-                  `).join('')}
-                </div>
-              </div>
-            `;
-          })() : ''}
           ${state.activeTab === 'level'
             ? renderLevelPracticeHubHtml()
             : (isMockTab
@@ -4110,7 +4139,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           `;
         } else {
           bodyHtml = `
-            <div class="text-sm leading-relaxed mb-3">${formatQuestionStemHtml(q.question, !!q.image)}</div>
+            <div class="q-stem text-sm leading-relaxed mb-3 min-w-0 max-w-full overflow-x-auto">${formatQuestionStemHtml(q.question, !!q.image)}</div>
             ${q.image ? renderFigureBlock(q.image, `Hình vẽ Câu ${displayNum}`) : ''}
             <div class="js-adaptive-options">
               ${['A', 'B', 'C', 'D'].map(k => {
@@ -4125,7 +4154,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 return `
                   <button type="button" data-qidx="${idx}" data-val="${k}" data-mode="${mode}" class="js-pick-mcq option-btn ${cls}">
                     <span class="opt-badge">${k}</span>
-                    <span class="js-opt-measure min-w-0"><span class="js-opt-inner inline-block">${txt}</span></span>
+                    <span class="js-opt-measure min-w-0 flex-1 max-w-full overflow-x-auto"><span class="js-opt-inner inline-block max-w-full">${txt}</span></span>
                   </button>
                 `;
               }).join('')}
@@ -4135,7 +4164,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       } else if (q.type === 'tf') {
         const curMap = ans || {};
         bodyHtml = `
-          <div class="text-sm leading-relaxed mb-3">${formatQuestionStemHtml(q.stem, !!q.image)}</div>
+          <div class="q-stem text-sm leading-relaxed mb-3 min-w-0 max-w-full overflow-x-auto">${formatQuestionStemHtml(q.stem, !!q.image)}</div>
           ${q.image ? renderFigureBlock(q.image, `Hình vẽ Câu ${displayNum}`) : ''}
           <div class="space-y-2">
             ${(q.subItems || []).map(sub => {
@@ -4143,8 +4172,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               const isOk = showResult && picked === sub.answer;
               const isBad = showResult && picked !== undefined && picked !== sub.answer;
               return `
-                <div class="p-3 rounded-xl border ${isOk ? 'border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30' : isBad ? 'border-rose-400 bg-rose-50/60 dark:bg-rose-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40'} flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div class="text-sm"><b class="text-indigo-600 dark:text-indigo-400 mr-1.5">${sub.key})</b> ${cleanTrailingPunctuation(sub.text)}</div>
+                <div class="p-3 rounded-xl border ${isOk ? 'border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30' : isBad ? 'border-rose-400 bg-rose-50/60 dark:bg-rose-950/30' : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40'} flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+                  <div class="q-stem text-sm min-w-0 flex-1 max-w-full overflow-x-auto"><b class="text-indigo-600 dark:text-indigo-400 mr-1.5">${sub.key})</b> ${cleanTrailingPunctuation(sub.text)}</div>
                   <div class="flex items-center gap-1.5 shrink-0">
                     <button type="button" data-qidx="${idx}" data-sub="${sub.key}" data-val="true" data-mode="${mode}" class="js-pick-tf px-3 py-1.5 rounded-lg text-xs font-extrabold border ${picked === true ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600'}">Đúng</button>
                     <button type="button" data-qidx="${idx}" data-sub="${sub.key}" data-val="false" data-mode="${mode}" class="js-pick-tf px-3 py-1.5 rounded-lg text-xs font-extrabold border ${picked === false ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600'}">Sai</button>
@@ -4157,7 +4186,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         `;
       } else {
         bodyHtml = `
-          <div class="text-sm leading-relaxed mb-3">${formatQuestionStemHtml(q.question, !!q.image)}</div>
+          <div class="q-stem text-sm leading-relaxed mb-3 min-w-0 max-w-full overflow-x-auto">${formatQuestionStemHtml(q.question, !!q.image)}</div>
           ${q.image ? renderFigureBlock(q.image, `Hình vẽ Câu ${displayNum}`) : ''}
           <div class="flex flex-wrap items-center gap-2 max-w-sm">
             <div class="flex flex-wrap items-center gap-3 flex-1">
@@ -4179,7 +4208,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       const typeLabel = q.type === 'mcq' ? 'Phần I — Trắc nghiệm' : q.type === 'tf' ? 'Phần II — Đúng / Sai' : 'Phần III — Trả lời ngắn';
       const cardNumLabel = q.partIdx ? `Câu ${q.partIdx}` : `Câu ${idx + 1}`;
       return `
-        <div id="${mode}Q_${idx}" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm scroll-mt-24 ${(state.settings.latexFontSync !== false) ? 'tme-latex-font' : ''} ${(isExam && !showResult) ? 'tme-exam-protected' : ''}">
+        <div id="${mode}Q_${idx}" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm scroll-mt-24 min-w-0 max-w-full overflow-hidden ${(state.settings.latexFontSync !== false) ? 'tme-latex-font' : ''} ${(isExam && !showResult) ? 'tme-exam-protected' : ''}">
           <div class="flex items-center justify-between gap-2 mb-2.5">
             <span class="px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold">${cardNumLabel} — ${typeLabel}</span>
             ${showResult ? `<span class="text-xs font-extrabold ${isQuestionCorrect(q, ans) ? 'text-emerald-600' : 'text-rose-600'}">${isQuestionCorrect(q, ans) ? 'Chính xác' : 'Cần xem lại'}</span>` : ''}
@@ -4188,7 +4217,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           ${showResult ? (() => {
             const allowSol = !isExam || ((state.settings && state.settings.resultDisplayMode) || 'SCORE_AND_ANSWER') === 'SCORE_AND_ANSWER';
             if (allowSol && q.solution) {
-              return `<div class="mt-3 p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs sm:text-sm leading-relaxed"><b class="text-emerald-700 dark:text-emerald-300">Lời giải: </b>${q.solution}${q.type === 'short' ? `<div class="mt-1 font-extrabold text-indigo-700 dark:text-indigo-300">Đáp số chuẩn: ${escapeHtml(q.answer)}</div>` : ''}</div>`;
+              return `<div class="q-stem mt-3 p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs sm:text-sm leading-relaxed min-w-0 max-w-full overflow-x-auto"><b class="text-emerald-700 dark:text-emerald-300">Lời giải: </b>${q.solution}${q.type === 'short' ? `<div class="mt-1 font-extrabold text-indigo-700 dark:text-indigo-300">Đáp số chuẩn: ${escapeHtml(q.answer)}</div>` : ''}</div>`;
             }
             if (q.type === 'short') {
               return `<div class="mt-2.5 px-3 py-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 text-xs font-extrabold text-indigo-700 dark:text-indigo-300">Đáp số chuẩn: ${escapeHtml(q.answer)}</div>`;
@@ -4393,7 +4422,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         topic: t.topic,
         correct: t.correct,
         total: t.total,
-        pct: t.total ? Math.round((t.correct / t.total) * 100) : 0
+        pct: t.total ? Math.round((t.correct / t.total) * 100) : 0,
+        pctStr: t.total ? fmtVnNum((t.correct / t.total) * 100, 1) : '0,0'
       })).sort((a, b) => a.pct - b.pct || b.total - a.total);
 
       const weakTopics = topicStats.filter(t => t.pct < 100);
@@ -4403,7 +4433,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       if (cheated) {
         teacherComment = 'Bài thi bị dừng do vi phạm quy chế rời khỏi phòng thi. Em cần làm lại nghiêm túc ở chế độ Toàn màn hình để hệ thống đánh giá đúng năng lực thật.';
       } else if (wrongDetails.length === 0) {
-        teacherComment = `Xuất sắc! Em đạt trọn vẹn ${fmtVnNum(Number(score || 0), 2)} điểm và làm đúng 100% tất cả các chuyên đề trong đề. Hãy duy trì phong độ và thử sức thêm các đề vận dụng cao.`;
+        teacherComment = `Xếp loại Tốt! Em đạt trọn vẹn ${fmtVnNum(Number(score || 0), 2)} điểm và làm đúng 100,0% các chuyên đề trong đề. Hãy duy trì phong độ và thử sức thêm các đề vận dụng cao.`;
       } else {
         const strongPart = strongTopics.length ? `Em nắm rất chắc phần ${strongTopics.slice(0, 2).map(t => t.topic).join(', ')}. ` : '';
         const weakPart = weakTopics.length
@@ -4436,7 +4466,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         <div class="space-y-1">
           <div class="flex items-center justify-between text-[11px] font-bold">
             <span class="text-slate-700 dark:text-slate-200">${escapeHtml(t.topic)}</span>
-            <span class="${t.pct >= 80 ? 'text-emerald-600' : t.pct >= 50 ? 'text-amber-600' : 'text-rose-600'}">${t.correct}/${t.total} câu (${t.pct}%)</span>
+            <span class="${t.pct >= 80 ? 'text-emerald-600' : t.pct >= 50 ? 'text-amber-600' : 'text-rose-600'}">${t.correct}/${t.total} câu (${t.pctStr || fmtVnNum(t.pct, 1)}%)</span>
           </div>
           <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
             <div class="h-full rounded-full ${t.pct >= 80 ? 'bg-emerald-500' : t.pct >= 50 ? 'bg-amber-500' : 'bg-rose-500'}" style="width:${t.pct}%"></div>
@@ -5170,7 +5200,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         const rH = (r.p1H||0)+(r.p2H||0)+(r.p3H||0);
         const rV = (r.p1V||0)+(r.p2V||0)+(r.p3V||0);
         const rPts = ((r.p1N||0)+(r.p1H||0)+(r.p1V||0))*w.p1 + ((r.p2N||0)+(r.p2H||0)+(r.p2V||0))*p2Unit + ((r.p3N||0)+(r.p3H||0)+(r.p3V||0))*w.p3;
-        const rPct = summary.totPts > 0 ? ((rPts / summary.totPts) * 100).toFixed(1) : '0.0';
+        const rPct = summary.totPts > 0 ? fmtVnNum((rPts / summary.totPts) * 100, 1) : '0,0';
         return `<tr>
           <td>${idx+1}</td>
           <td class="left"><b>${escapeHtml(chap)}</b></td>
@@ -5344,7 +5374,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         const chap = r.chapter || inferChapterFromTopic(r.topic);
         const rN = (r.p1N||0)+(r.p2N||0)+(r.p3N||0), rH = (r.p1H||0)+(r.p2H||0)+(r.p3H||0), rV = (r.p1V||0)+(r.p2V||0)+(r.p3V||0);
         const rPts = ((r.p1N||0)+(r.p1H||0)+(r.p1V||0))*w.p1 + ((r.p2N||0)+(r.p2H||0)+(r.p2V||0))*p2Unit + ((r.p3N||0)+(r.p3H||0)+(r.p3V||0))*w.p3;
-        const rPct = summary.totPts > 0 ? ((rPts / summary.totPts) * 100).toFixed(1) : '0.0';
+        const rPct = summary.totPts > 0 ? fmtVnNum((rPts / summary.totPts) * 100, 1) : '0,0';
         lines.push(`${idx+1} & ${escTex(chap)} & ${escTex(r.topic)} & ${r.p1N||0} & ${r.p1H||0} & ${r.p1V||0} & ${r.p2N||0} & ${r.p2H||0} & ${r.p2V||0} & ${r.p3N||0} & ${r.p3H||0} & ${r.p3V||0} & ${rN} & ${rH} & ${rV} & ${rPct}\\% \\\\ \\hline`);
       });
       lines.push(`\\multicolumn{3}{|c|}{\\textbf{Tổng số câu / lệnh hỏi}} & \\textbf{${summary.totP1N}} & \\textbf{${summary.totP1H}} & \\textbf{${summary.totP1V}} & \\textbf{${summary.totP2N}} & \\textbf{${summary.totP2H}} & \\textbf{${summary.totP2V}} & \\textbf{${summary.totP3N}} & \\textbf{${summary.totP3H}} & \\textbf{${summary.totP3V}} & \\textbf{${summary.cntN}} & \\textbf{${summary.cntH}} & \\textbf{${summary.cntV}} & \\textbf{${summary.sumAllQ}} \\\\ \\hline`);
@@ -5479,7 +5509,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         p2: recordObj.p2 || 0,
         p3: recordObj.p3 || 0,
         score: recordObj.score || 0,
-        rank: recordObj.rank || '',
+        rank: normalizeResultRank(recordObj.rank, recordObj.score),
         status: recordObj.status || 'Hoàn thành',
         violationCount: Number(recordObj.violationCount || (Array.isArray(recordObj.cheatLogs) ? recordObj.cheatLogs.length : 0)),
         cheatSummary: recordObj.cheatSummary || 'Không vi phạm',
@@ -5552,7 +5582,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       });
       const totalQuestions = es.questions.length;
       const wrongCount = Math.max(0, totalQuestions - correctCount);
-      const rank = es.score >= 8 ? 'Giỏi' : es.score >= 6.5 ? 'Khá' : es.score >= 5 ? 'Trung bình' : 'Yếu';
+      const rank = computeResultRank(es.score);
 
       const diagnostic = buildStudentDiagnosticReport(es.questions, es.answers, cheated, bd, es.score);
       es.diagnostic = diagnostic;
@@ -5895,10 +5925,62 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       ctx.textAlign = 'left';
 
       const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-      pdf.addImage(cv.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, 210, 297);
       const safeName = (es.studentName || 'ThiSinh').replace(/[^a-zA-Z0-9_\u00C0-\u024F\u1E00-\u1EFF]+/g, '_');
-      pdf.save(`Phieu-To-OMR-Ma${es.examCode || '2008'}-${safeName}.pdf`);
-      showToast('Đã xuất Phiếu Tô Trắc Nghiệm OMR PDF A4 chuẩn Bộ GD&ĐT!', 'success');
+      const fileName = `Phieu-To-OMR-Ma${es.examCode || '2008'}-${safeName}.pdf`;
+      const pdfBlob = pdf.output('blob');
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isMobile = isIOS || /Android/i.test(navigator.userAgent);
+      const triggerFallbackModal = (blobUrl) => {
+        const oldM = document.getElementById('tmePdfDownloadModal');
+        if (oldM) oldM.remove();
+        const modal = document.createElement('div');
+        modal.id = 'tmePdfDownloadModal';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);padding:1rem;';
+        modal.innerHTML = `<div class="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-5 shadow-2xl text-center space-y-3">
+          <div class="text-sm font-black text-slate-900 dark:text-white">Phiếu Tô OMR PDF đã sẵn sàng</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400">Nếu điện thoại chưa tự lưu tệp, hãy bấm nút bên dưới để mở và lưu về máy.</div>
+          <div class="flex flex-col gap-2">
+            <a href="${blobUrl}" download="${escapeHtml(fileName)}" target="_blank" rel="noopener" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">Mở / Lưu PDF (${escapeHtml(fileName)})</a>
+            <button id="btnClosePdfModal" type="button" class="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold">Đóng</button>
+          </div>
+        </div>`;
+        document.body.appendChild(modal);
+        modal.querySelector('#btnClosePdfModal')?.addEventListener('click', () => {
+          modal.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+        });
+      };
+      try {
+        const pdfFile = (typeof File !== 'undefined') ? new File([pdfBlob], fileName, { type: 'application/pdf' }) : null;
+        if (isMobile && pdfFile && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+          navigator.share({ files: [pdfFile], title: fileName }).then(() => {
+            showToast('Đã mở menu chia sẻ / lưu PDF!', 'success');
+          }).catch(() => {
+            const url = URL.createObjectURL(pdfBlob);
+            triggerFallbackModal(url);
+          });
+          return;
+        }
+        const url = URL.createObjectURL(pdfBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.rel = 'noopener';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => a.remove(), 300);
+        if (isMobile || isIOS) {
+          triggerFallbackModal(url);
+        } else {
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
+        showToast('Đã xuất Phiếu Tô OMR PDF A4!', 'success');
+      } catch (e) {
+        pdf.save(fileName);
+        showToast('Đã xuất Phiếu Tô OMR PDF A4!', 'success');
+      }
     }
 
     async function exportResultsExcel3Sheets() {
@@ -5980,7 +6062,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
           ? r.wrongCount
           : Math.max(0, cols.length - okCnt);
         const sc = Number(r.score || 0);
-        const rank = r.rank || computeResultRank(sc);
+        const rank = normalizeResultRank(r.rank, sc);
 
         const row = s1.addRow([
           idx + 1, r.time || '', r.student || '', r.cls || '', r.email || '', r.examCode || '', r.lesson || '',
@@ -6041,11 +6123,11 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       const minS = total ? Math.min(...scores) : 0;
       const passCnt = scores.filter(x => x >= 5).length;
       const cheatCnt = state.results.filter(r => String(r.status || '').includes('Vi phạm')).length;
-      const gioi = scores.filter(x => x >= 8).length;
-      const kha = scores.filter(x => x >= 6.5 && x < 8).length;
-      const tb = scores.filter(x => x >= 5 && x < 6.5).length;
-      const yeu = scores.filter(x => x < 5).length;
-      const pctStr = (n) => total ? `${Math.round((n / total) * 100)}%` : '0%';
+      const totCnt = scores.filter(x => x >= 8).length;
+      const khaCnt = scores.filter(x => x >= 6.5 && x < 8).length;
+      const datCnt = scores.filter(x => x >= 5 && x < 6.5).length;
+      const kdCnt = scores.filter(x => x < 5).length;
+      const pctStr = (n) => total ? `${fmtVnNum((n / total) * 100, 1)}%` : '0,0%';
 
       // Bang 1: Tong quan chung (A3:B12)
       const b1Rows = [
@@ -6081,13 +6163,13 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         s2.getRow(rNum).height = idx === 0 ? 26 : 21;
       });
 
-      // Bang 2: Phan bo xep loai (D3:E7)
+      // Bang 2: Phan bo xep loai TT 22/2021 (D3:E7)
       const b2Rows = [
-        ['2. PHÂN BỐ XẾP LOẠI', 'Số lượng (Tỷ lệ)'],
-        ['Giỏi (8,00 - 10,00)', `${gioi} (${pctStr(gioi)})`],
-        ['Khá (6,50 - 7,99)', `${kha} (${pctStr(kha)})`],
-        ['Trung bình (5,00 - 6,49)', `${tb} (${pctStr(tb)})`],
-        ['Yếu (< 5,00)', `${yeu} (${pctStr(yeu)})`]
+        ['2. PHÂN BỐ XẾP LOẠI (TT 22/2021)', 'Số lượng (Tỷ lệ)'],
+        ['Tốt (8,00 - 10,00)', `${totCnt} (${pctStr(totCnt)})`],
+        ['Khá (6,50 - 7,99)', `${khaCnt} (${pctStr(khaCnt)})`],
+        ['Đạt (5,00 - 6,49)', `${datCnt} (${pctStr(datCnt)})`],
+        ['Không đạt (< 5,00)', `${kdCnt} (${pctStr(kdCnt)})`]
       ];
       b2Rows.forEach((vals, idx) => {
         const rNum = 3 + idx;
@@ -6138,10 +6220,10 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         const att = qAttempt[i];
         const ok = qCorrect[i];
         const bad = att - ok;
-        const pct = att > 0 ? Math.round((ok / att) * 100) : 0;
-        const note = att === 0 ? 'Chưa có lượt làm' : (pct >= 80 ? 'Làm tốt' : (pct >= 50 ? 'Trung bình' : 'Cần ôn tập lại'));
-        const rowVals = [qHeaders[i], ok, bad, `${pct}%`, note];
-        const isWarn = att > 0 && pct < 50;
+        const pctVal = att > 0 ? (ok / att) * 100 : 0;
+        const note = att === 0 ? 'Chưa có lượt làm' : (pctVal >= 80 ? 'Tốt' : (pctVal >= 65 ? 'Khá' : (pctVal >= 50 ? 'Đạt' : 'Cần ôn tập')));
+        const rowVals = [qHeaders[i], ok, bad, `${fmtVnNum(pctVal, 1)}%`, note];
+        const isWarn = att > 0 && pctVal < 50;
         const rObj = s2.getRow(rNum);
         rObj.height = 21;
         rowVals.forEach((val, cIdx) => {
@@ -6234,7 +6316,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               ${es.started && !es.submitted ? `
                 <span id="examClockHeader" class="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 font-black text-xs sm:text-sm">${String(Math.floor(es.secondsLeft / 60)).padStart(2, '0')}:${String(es.secondsLeft % 60).padStart(2, '0')}</span>
                 <button type="button" class="js-submit-exam-btn px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Nộp bài</button>
-                <button id="btnToggleExamFs" type="button" class="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-extrabold items-center gap-1"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> ${document.fullscreenElement ? 'Đang toàn màn hình' : 'Toàn màn hình'}</button>
+                <button id="btnToggleExamFs" type="button" class="hidden sm:inline-flex px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-extrabold items-center gap-1"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> ${document.fullscreenElement ? 'Thu gọn' : 'Toàn màn hình'}</button>
               ` : (es.isMock ? `<span class="text-[11px] font-bold text-slate-500 hidden lg:inline">${escapeHtml(es.organization)}</span>` : '')}
             </div>
           </div>
@@ -6511,7 +6593,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               ${!es.submitted ? `
                 <button id="btnSubmitExam" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">Nộp bài thi</button>
               ` : `
-                <button id="btnExportExamPdf" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Tải Phiếu Tô OMR PDF A4</button>
+                <button id="btnExportExamPdf" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Tải OMR PDF</button>
               `}
             </div>
           </aside>
@@ -6519,13 +6601,13 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
         ${(es.submitted && es.showCompletionModal) ? `
           <div id="examCompletionModal" style="position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);padding:1rem;">
             <div style="max-height:90vh;overflow-y:auto;" class="relative w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-6 sm:p-7 text-center space-y-4">
-              <div class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500">Vui lòng xem thông báo và bấm Xác nhận bên dưới</div>
+              <div class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500">Xác nhận kết quả</div>
               <div class="mx-auto w-16 h-16 rounded-2xl flex items-center justify-center shadow-lg ${es.cheated ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}">
                 <i data-lucide="${es.cheated ? 'shield-alert' : 'check-circle-2'}" class="w-9 h-9"></i>
               </div>
               <div class="space-y-1">
-                <div class="text-xs font-black uppercase tracking-wider ${es.cheated ? 'text-rose-600' : 'text-emerald-600'}">${es.cheated ? 'Thông báo vi phạm quy chế' : 'Hoàn thành bài thi'}</div>
-                <h3 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">${es.cheated ? 'Đã dừng bài thi!' : 'Chúc mừng bạn đã nộp bài thành công!'}</h3>
+                <div class="text-xs font-black uppercase tracking-wider ${es.cheated ? 'text-rose-600' : 'text-emerald-600'}">${es.cheated ? 'Vi phạm quy chế' : 'Hoàn thành bài thi'}</div>
+                <h3 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">${es.cheated ? 'Đã dừng bài thi' : 'Nộp bài thành công'}</h3>
                 <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">${escapeHtml(es.studentName || 'Thí sinh')} (${escapeHtml(es.studentClass || '')}) — Mã đề ${escapeHtml(es.examCode || '')}</p>
                 <div class="pt-1 flex justify-center">
                   <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${es.lastSyncStatus === 'synced' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : (es.lastSyncStatus === 'pending' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300')}">
@@ -6538,7 +6620,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                   <div class="text-xs font-bold text-slate-500 dark:text-slate-400">Tổng điểm bài làm</div>
                   <div class="text-4xl font-black ${es.cheated ? 'text-rose-600' : 'text-emerald-600 dark:text-emerald-400'}">${fmtVnNum(es.score, 2)} <span class="text-lg font-extrabold text-slate-400">/ 10,00</span></div>
                   <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    <span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 shadow-sm">Xếp loại: ${escapeHtml(es.rank || 'Hoàn thành')}</span>
+                    <span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 shadow-sm">Xếp loại: ${escapeHtml(normalizeResultRank(es.rank, es.score))}</span>
                     <span class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 shadow-sm">Đúng ${es.correctCount || 0}/${es.questions.length} câu</span>
                   </div>
                   ${es.breakdown ? `
@@ -6565,8 +6647,8 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
               `}
               ${es.cheated && es.warningNotice ? `<div class="text-xs font-bold text-rose-600 dark:text-rose-400">${escapeHtml(es.warningNotice)}</div>` : ''}
               <div class="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
-                <button id="btnCloseCompletionModal" type="button" class="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Tôi đã xem và xác nhận</button>
-                <button id="btnModalExportPdf" type="button" class="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">Tải Phiếu Tô OMR PDF</button>
+                <button id="btnCloseCompletionModal" type="button" class="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow">Xác nhận</button>
+                <button id="btnModalExportPdf" type="button" class="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow">Tải OMR PDF</button>
                 <button id="btnModalBackHub" type="button" class="w-full sm:w-auto py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold">Về trang chủ</button>
               </div>
             </div>
@@ -7403,59 +7485,66 @@ function renderAdminView() {
       const curQ = qs[qIdx];
 
       return `
-        <div class="bg-gradient-to-r from-sapphire-950 via-sapphire-900 to-sapphire-800 text-white border-b border-sapphire-700/80 sticky top-0 z-30 shadow-md">
-          <div class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2.5">
-              <div class="flex items-center gap-2 pr-2 border-r border-white/20">
-                <svg viewBox="0 0 64 64" class="w-8 h-8 shrink-0" fill="none">
-                  <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#1d4ed8" stroke="#fbbf24" stroke-width="3"/>
-                  <path d="M20 43 L32 18 L44 43" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M18 35 Q32 23 46 35" stroke="#fbbf24" stroke-width="2.8" stroke-linecap="round" fill="none"/>
-                </svg>
-                <div class="leading-tight">
-                  <div class="text-xs font-black tracking-wide text-white">TECHMATH EDU — CỔNG GIÁO VIÊN</div>
-                  <div class="text-[10px] font-semibold text-sky-200">Quản trị Đề thi, Ngân hàng ex.sty &amp; Ma trận Công văn 7991</div>
+        <header class="bg-gradient-to-r from-sapphire-950 via-sapphire-900 to-sapphire-800 text-white border-b border-white/10 sticky top-0 z-30 shadow-md">
+          <div class="w-full max-w-none mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <svg viewBox="0 0 64 64" class="w-8 h-8 shrink-0" fill="none">
+                <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="#1d4ed8" stroke="#fbbf24" stroke-width="3"/>
+                <path d="M20 43 L32 18 L44 43" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M18 35 Q32 23 46 35" stroke="#fbbf24" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+              </svg>
+              <div class="min-w-0 leading-tight">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-black tracking-tight text-white truncate">Cổng Giáo Viên</span>
+                  <span class="hidden sm:inline-flex px-2 py-0.5 rounded-md ${state.adminRole === 'owner' ? 'bg-amber-400/20 border border-amber-300/40 text-amber-200' : 'bg-teal-400/20 border border-teal-300/40 text-teal-200'} text-[10px] font-extrabold whitespace-nowrap">${state.adminRole === 'owner' ? 'Quản trị chính' : 'Cộng tác viên'}</span>
                 </div>
+                <div class="hidden md:block text-[11px] font-medium text-sky-200/80 truncate">TECHMATH EDU — Quản trị đề thi &amp; điểm số</div>
               </div>
-              <button id="btnBackHub" type="button" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-extrabold flex items-center gap-1 transition">
-                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Về Giao diện Học sinh
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btnBackHub" type="button" class="h-8 px-2.5 sm:px-3 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold flex items-center gap-1 whitespace-nowrap transition">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">Trang Học sinh</span><span class="sm:hidden">Trang chủ</span>
               </button>
-              <span class="px-2.5 py-1 rounded-lg ${state.adminRole === 'owner' ? 'bg-amber-400 text-slate-950' : 'bg-teal-500 text-white'} text-xs font-black">${state.adminRole === 'owner' ? 'ADMIN CHÍNH' : 'CỘNG TÁC VIÊN'}: ${escapeHtml(state.adminUserName || 'Giáo viên')}</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button id="btnExportTex" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">Xuất LaTeX (.tex)</button>
-              <button id="btnExportWordAdmin" type="button" class="px-3 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold">Xuất Word (.doc)</button>
-              <button id="btnExportExcelAdmin" type="button" class="px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold">Xuất Excel 3 Sheet</button>
-              <button id="btnExportStandaloneHtml" type="button" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">Xuất HTML độc lập lên GitHub</button>
-              <button id="btnGlobalFullscreen" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold">Toàn màn hình</button>
-              <button id="btnToggleDark" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold">${state.settings.darkMode ? 'Sáng' : 'Tối'}</button>
-              <button id="btnLogoutAdmin" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-xs font-extrabold transition">Khóa Quản Trị</button>
+              <button id="btnGlobalFullscreen" type="button" class="hidden md:inline-flex h-8 px-3 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold items-center whitespace-nowrap transition">Toàn màn hình</button>
+              <button id="btnToggleDark" type="button" class="h-8 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] sm:text-xs font-bold whitespace-nowrap transition">${state.settings.darkMode ? 'Sáng' : 'Tối'}</button>
+              <button id="btnLogoutAdmin" type="button" class="h-8 px-2.5 sm:px-3 rounded-lg bg-rose-500/20 hover:bg-rose-600 border border-rose-400/40 text-rose-100 hover:text-white text-[11px] sm:text-xs font-bold whitespace-nowrap transition">Khóa</button>
             </div>
           </div>
-          <div class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 pb-2.5 flex flex-wrap items-center gap-2">
-            ${[
-              ['studio', '1. Nạp PDF & Xưởng Hình'],
-              ['scores', `2. Lưu Điểm & Thống kê (${state.results.length})`],
-              ['settings', '3. Phòng thi & Quyền GV'],
-              ['bank', `4. Ngân hàng Câu hỏi (${ensureQuestionBankSynced().length})`],
-              ['matrix', '5. Ma trận 7991 & Sinh đề']
-            ].map(([k, lbl]) => `
-              <button type="button" data-admin-tab="${k}" class="js-admin-subtab px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition ${(state.adminSubTab || 'studio') === k ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'}">${lbl}</button>
-            `).join('')}
+          <div class="w-full bg-slate-950/35 border-t border-white/10">
+            <div class="w-full max-w-none mx-auto px-3 sm:px-6 lg:px-8 py-2 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2">
+              <nav class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 xl:pb-0">
+                ${[
+                  ['studio', 'Nạp PDF'],
+                  ['scores', `Điểm số (${state.results.length})`],
+                  ['settings', 'Cấu hình'],
+                  ['bank', `Ngân hàng (${ensureQuestionBankSynced().length})`],
+                  ['matrix', 'Ma trận 7991']
+                ].map(([k, lbl]) => `
+                  <button type="button" data-admin-tab="${k}" class="js-admin-subtab h-8 px-3 rounded-lg text-xs font-bold whitespace-nowrap transition shrink-0 ${(state.adminSubTab || 'studio') === k ? 'bg-white text-sapphire-950 shadow-sm' : 'text-sky-100/85 hover:text-white hover:bg-white/10'}">${lbl}</button>
+                `).join('')}
+              </nav>
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <span class="text-[11px] font-semibold text-sky-200/70 pr-1 shrink-0 hidden sm:inline">Xuất:</span>
+                <button id="btnExportTex" type="button" class="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition">LaTeX (.tex)</button>
+                <button id="btnExportWordAdmin" type="button" class="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition">Word (.doc)</button>
+                <button id="btnExportExcelAdmin" type="button" class="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition">Excel 4 Sheet</button>
+                <button id="btnExportStandaloneHtml" type="button" class="h-7 px-2.5 rounded-md bg-indigo-500 hover:bg-indigo-400 text-white text-[11px] font-bold whitespace-nowrap shrink-0 transition">HTML GitHub</button>
+              </div>
+            </div>
           </div>
-        </div>
+        </header>
         ${(state.adminSubTab === 'bank') ? renderAdminQuestionBankTabHtml() : (state.adminSubTab === 'matrix') ? renderAdminMatrix7991TabHtml() : (state.adminSubTab === 'scores') ? `
         <main class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 class="font-extrabold text-base flex items-center gap-2 text-slate-900 dark:text-white"><i data-lucide="bar-chart-3" class="w-5 h-5 text-emerald-600"></i> Bảng Lưu Điểm &amp; Thống Kê Chi Tiết (${state.results.length} lượt nộp)</h2>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Lưu bền vững 3 tầng: Bộ nhớ máy + IndexedDB + Google Sheets Webhook</p>
+                <h2 class="font-extrabold text-base flex items-center gap-2 text-slate-900 dark:text-white"><i data-lucide="bar-chart-3" class="w-5 h-5 text-emerald-600"></i> Bảng Điểm &amp; Thống Kê (${state.results.length} lượt)</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Lưu 3 tầng: Bộ nhớ máy, IndexedDB và Google Sheets</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <button id="btnSyncCloudResults" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Đồng bộ Google Sheets</button>
-                <button id="btnExportExcelScoresTab" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-extrabold">Xuất Excel 3 Sheet</button>
-                ${state.results.length ? `<button id="btnClearResultsAdmin" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-xs font-bold transition">Xóa bảng điểm thử</button>` : ''}
+                <button id="btnSyncCloudResults" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Đồng bộ Sheets</button>
+                <button id="btnExportExcelScoresTab" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-extrabold">Xuất Excel 4 Sheet</button>
+                ${state.results.length ? `<button id="btnClearResultsAdmin" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-xs font-bold transition">Xóa bảng điểm</button>` : ''}
                 ${state.adminRole === 'owner' ? `<button id="btnResetDefaultPortal" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs font-bold">Khôi phục gốc</button>` : ''}
               </div>
             </div>
@@ -7483,10 +7572,10 @@ function renderAdminView() {
               const yCnt = scArr.filter(x => x < 5).length;
 
               const buckets = [
-                { lbl: 'Giỏi (≥8,00)', cnt: gCnt, color: '#059669' },
-                { lbl: 'Khá (6,50-7,99)', cnt: kCnt, color: '#4f46e5' },
-                { lbl: 'TB (5,00-6,49)', cnt: tCnt, color: '#d97706' },
-                { lbl: 'Chưa đạt (<5,00)', cnt: yCnt, color: '#e11d48' }
+                { lbl: 'Tốt (≥8,00)', cnt: gCnt, color: '#059669' },
+                { lbl: 'Khá (6,50–7,99)', cnt: kCnt, color: '#4f46e5' },
+                { lbl: 'Đạt (5,00–6,49)', cnt: tCnt, color: '#d97706' },
+                { lbl: 'Không đạt (<5,00)', cnt: yCnt, color: '#e11d48' }
               ];
               const maxB = Math.max(1, ...buckets.map(b => b.cnt));
               const distSvg = `<svg viewBox="0 0 360 128" class="w-full h-32" xmlns="http://www.w3.org/2000/svg">${buckets.map((b, i) => {
@@ -7532,21 +7621,21 @@ function renderAdminView() {
                     <div class="text-sm font-black text-emerald-700 dark:text-emerald-300 mt-1">${avg1} / ${avg2} / ${avg3}</div>
                   </div>
                   <div class="p-3.5 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30">
-                    <div class="text-[11px] font-bold text-slate-500">Giỏi / Khá</div>
-                    <div class="text-sm font-black text-amber-700 dark:text-amber-300 mt-1">${gCnt} Giỏi — ${kCnt} Khá</div>
+                    <div class="text-[11px] font-bold text-slate-500">Tốt / Khá</div>
+                    <div class="text-sm font-black text-amber-700 dark:text-amber-300 mt-1">${gCnt} Tốt — ${kCnt} Khá</div>
                   </div>
                   <div class="p-3.5 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/30">
-                    <div class="text-[11px] font-bold text-slate-500">Trung bình / Chưa đạt</div>
-                    <div class="text-sm font-black text-rose-700 dark:text-rose-300 mt-1">${tCnt} TB — ${yCnt} Chưa đạt</div>
+                    <div class="text-[11px] font-bold text-slate-500">Đạt / Không đạt</div>
+                    <div class="text-sm font-black text-rose-700 dark:text-rose-300 mt-1">${tCnt} Đạt — ${yCnt} Không đạt</div>
                   </div>
                 </div>
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40">
-                    <div class="text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-1">Phổ điểm theo 4 mức xếp loại</div>
+                    <div class="text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-1">Phổ điểm 4 mức (TT 22/2021)</div>
                     ${distSvg}
                   </div>
                   <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 space-y-2">
-                    <div class="text-xs font-extrabold text-slate-700 dark:text-slate-200">Top 5 câu sai nhiều nhất (ưu tiên chữa trên lớp)</div>
+                    <div class="text-xs font-extrabold text-slate-700 dark:text-slate-200">Top 5 câu sai nhiều</div>
                     ${topMissed.length ? topMissed.map(([qLbl, cnt]) => {
                       const pct = Math.round((cnt / tot) * 100);
                       return `<div class="space-y-0.5"><div class="flex justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200"><span>${qLbl}</span><span class="text-rose-600">${cnt}/${filtered.length} lượt sai (${fmtVnNum((cnt * 100) / tot, 1)}%)</span></div><div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div class="h-full bg-rose-500 rounded-full" style="width:${pct}%"></div></div></div>`;
@@ -7563,6 +7652,7 @@ function renderAdminView() {
                         <th class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center">Đúng / Sai</th>
                         <th class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center">P1 / P2 / P3</th>
                         <th class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-700 text-right">Tổng điểm</th>
+                        <th class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center">Xếp loại</th>
                         <th class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center">Đồng bộ</th>
                         <th class="py-2.5 px-2.5 text-center">Thao tác</th>
                       </tr>
@@ -7588,6 +7678,11 @@ function renderAdminView() {
                             <td class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center font-bold"><span class="text-emerald-600">${okC}Đ</span> / <span class="text-rose-600">${badC}S</span></td>
                             <td class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center text-[11px] font-semibold whitespace-nowrap">${fmtVnNum(r.p1 || 0, 2)} / ${fmtVnNum(r.p2 || 0, 2)} / ${fmtVnNum(r.p3 || 0, 2)}</td>
                             <td class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-700 text-right font-black text-sm ${Number(r.score) >= 5 ? 'text-emerald-600' : 'text-rose-600'}">${fmtVnNum(r.score, 2)}đ</td>
+                            <td class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center whitespace-nowrap">${(() => {
+                              const rk = normalizeResultRank(r.rank, r.score);
+                              const rkCls = rk === 'Tốt' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : (rk === 'Khá' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300' : (rk === 'Đạt' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'));
+                              return `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${rkCls}">${rk}</span>`;
+                            })()}</td>
                             <td class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-700 text-center whitespace-nowrap">${syncBadge}</td>
                             <td class="py-2.5 px-2.5 text-center whitespace-nowrap">
                               <div class="inline-flex items-center gap-1">
@@ -7755,6 +7850,15 @@ function renderAdminView() {
                     <input id="inpPdfFile" type="file" accept=".pdf" class="hidden" />
                   </label>
                   <div id="pdfIdbStatus" class="flex-1 min-w-[140px] text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate">Chưa chọn tệp PDF</div>
+                </div>
+                <div id="pdfInlineProgressWrap" class="hidden p-2.5 rounded-lg bg-white/95 dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 space-y-1.5">
+                  <div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300">
+                    <span id="pdfInlineProgressLabel" class="truncate">Đang chuẩn bị...</span>
+                    <span id="pdfInlineProgressPct" class="px-1.5 py-0.5 rounded bg-indigo-600 text-white tabular-nums shrink-0">0%</span>
+                  </div>
+                  <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                    <div id="pdfInlineProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full transition-all duration-300" style="width:0%"></div>
+                  </div>
                 </div>
                 <div id="pdfConvertStatus" class="hidden px-2.5 py-2 rounded-lg bg-white/90 dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"></div>
               </div>
@@ -10437,7 +10541,7 @@ function renderAdminView() {
           correctCount: 18,
           wrongCount: 4,
           totalQuestions: 22,
-          p1: 2.5, p2: 3.5, p3: 2.5, score: 8.5, rank: 'Giỏi',
+          p1: 2.5, p2: 3.5, p3: 2.5, score: 8.5, rank: 'Tốt',
           status: 'Gửi thử kết nối Gmail thành công',
           teacherComment: 'Kết nối Gmail & Google Sheets từ TechMathEdu Portal 2027 đang hoạt động ổn định.',
           weakTopicsText: 'Thống kê mẫu số liệu ghép nhóm (1/2)',
@@ -10515,8 +10619,21 @@ function renderAdminView() {
       });
 
       // Unified PDF -> Gemini LaTeX -> Exact Single-Page 300 DPI Figure Pipeline
+      function updatePdfInlineProgress(pct, label) {
+        const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+        const wrap = document.getElementById('pdfInlineProgressWrap');
+        const lbl = document.getElementById('pdfInlineProgressLabel');
+        const pctEl = document.getElementById('pdfInlineProgressPct');
+        const bar = document.getElementById('pdfInlineProgressBar');
+        if (wrap) wrap.classList.remove('hidden');
+        if (lbl && label) lbl.textContent = label;
+        if (pctEl) pctEl.textContent = `${clamped}%`;
+        if (bar) bar.style.width = `${clamped}%`;
+      }
+
       async function runPdfConversionForTarget(targetObj, pdfBundle) {
-        tmeProgressStart('AI Đang tách đề từ PDF/Ảnh', 'Bước 1/4: Nạp dữ liệu trang & chuẩn bị nhận dạng LaTeX...', 'Giữ nguyên cấu trúc 3 phần THPT 2027');
+        tmeProgressStart('AI đang tách đề từ PDF', 'Bước 1/4: Nạp tệp PDF & khởi tạo...', 'Tự động báo % theo từng câu');
+        updatePdfInlineProgress(5, 'Bước 1/4: Đang nạp tệp PDF...');
         const statusEl = document.getElementById('pdfConvertStatus');
         if (statusEl) statusEl.classList.remove('hidden');
         const apiKey = (document.getElementById('inpGeminiKey')?.value || state.settings.geminiApiKey || '').trim();
@@ -10547,7 +10664,9 @@ function renderAdminView() {
             await saveToIdbStore('pdfs', 'PDF_' + targetObj.key, { targetKey: targetObj.key, fileName: loaded.fileName, base64, arrayBuffer: savedBuf.slice(0) });
           }
 
-          if (statusEl) statusEl.textContent = `Bước 1/2: Gemini Vision đang trích xuất câu hỏi LaTeX từ "${loaded.fileName}"...`;
+          tmeProgressUpdate(20, 'Bước 2/4: Gemini Vision đang đọc & trích xuất câu hỏi...', loaded.fileName);
+          updatePdfInlineProgress(20, 'Bước 2/4: Đang trích xuất câu hỏi LaTeX...');
+          if (statusEl) statusEl.textContent = `Bước 2/4 (20%): Gemini Vision đang trích xuất câu hỏi LaTeX từ "${loaded.fileName}"...`;
           const extractPrompt = `Trích xuất toàn bộ câu hỏi Toán THPT chuẩn 2025+ từ file PDF này thành JSON hợp lệ (escape đầy đủ dấu \\ trong LaTeX, bọc công thức bằng $...$, bỏ dấu chấm phẩy thừa cuối phương án).
 QUY TẮC BẮT BUỘC VỀ BẢNG & HÌNH VẼ:
 1. TUYỆT ĐỐI KHÔNG dùng cú pháp bảng Markdown có dấu | --- | hay | :---: |.
@@ -10566,9 +10685,15 @@ Chỉ trả về JSON thuần.`;
             const parsed = await callGeminiPdfPhase(apiKey, base64, extractPrompt);
             items = Array.isArray(parsed.questions) ? parsed.questions : [];
           } catch (singleErr) {
-            if (statusEl) statusEl.textContent = 'Bước 1/2 (Dự phòng): Đang tách lần lượt Phần I, Phần II và Phần III...';
+            tmeProgressUpdate(25, 'Bước 2/4 (Dự phòng): Tách Phần I (Trắc nghiệm)...', loaded.fileName);
+            updatePdfInlineProgress(25, 'Đang tách Phần I (Trắc nghiệm)...');
+            if (statusEl) statusEl.textContent = 'Bước 2/4 (25%): Đang tách lần lượt Phần I, Phần II và Phần III...';
             const p1Res = await callGeminiPdfPhase(apiKey, base64, 'Chỉ trích xuất PHẦN I (Trắc nghiệm 4 đáp án A B C D) từ PDF thành JSON {"questions":[{"id":1,"type":"mcq","question":"...","options":{"A":"...","B":"...","C":"...","D":"..."},"answer":"A","solution":"...","figure":{"hasFigure":false}}]}. Bọc công thức $...$, escape \\.').catch(() => ({ questions: [] }));
+            tmeProgressUpdate(38, 'Bước 2/4 (Dự phòng): Tách Phần II (Đúng/Sai)...', loaded.fileName);
+            updatePdfInlineProgress(38, 'Đang tách Phần II (Đúng/Sai)...');
             const p2Res = await callGeminiPdfPhase(apiKey, base64, 'Chỉ trích xuất PHẦN II (Đúng/Sai gồm 4 ý a b c d) từ PDF thành JSON {"questions":[{"id":1,"type":"tf","stem":"...","subItems":[{"key":"a","text":"...","answer":true},{"key":"b","text":"...","answer":false},{"key":"c","text":"...","answer":true},{"key":"d","text":"...","answer":false}],"solution":"...","figure":{"hasFigure":false}}]}. Bọc công thức $...$, escape \\.').catch(() => ({ questions: [] }));
+            tmeProgressUpdate(50, 'Bước 2/4 (Dự phòng): Tách Phần III (Trả lời ngắn)...', loaded.fileName);
+            updatePdfInlineProgress(50, 'Đang tách Phần III (Trả lời ngắn)...');
             const p3Res = await callGeminiPdfPhase(apiKey, base64, 'Chỉ trích xuất PHẦN III (Trả lời ngắn) từ PDF thành JSON {"questions":[{"id":1,"type":"short","question":"...","answer":"...","solution":"...","figure":{"hasFigure":false}}]}. Bọc công thức $...$, escape \\.').catch(() => ({ questions: [] }));
             items = [...(p1Res.questions || []), ...(p2Res.questions || []), ...(p3Res.questions || [])];
             if (!items.length) throw singleErr;
@@ -10609,18 +10734,31 @@ Chỉ trả về JSON thuần.`;
           const figCandidates = items.map((q, i) => ({ q, i })).filter(({ q }) =>
             (q.figure && q.figure.hasFigure) || figKeywords.test(q.question || q.stem || '')
           );
-          if (statusEl) statusEl.textContent = `Bước 2/2: Đang định vị từng trang và cắt ${figCandidates.length} hình 300 DPI...`;
+          tmeProgressUpdate(58, `Bước 3/4: Đã tách ${items.length} câu — chuẩn bị cắt ${figCandidates.length} hình`, loaded.fileName);
+          updatePdfInlineProgress(58, `Đã tách ${items.length} câu — chuẩn bị xử lý hình...`);
+          if (statusEl) statusEl.textContent = `Bước 3/4 (58%): Đã tách ${items.length} câu. Đang kiểm tra & cắt ${figCandidates.length} hình 300 DPI...`;
+          let croppedOk = 0;
           for (let ci = 0; ci < figCandidates.length; ci++) {
             const { q, i } = figCandidates[ci];
-            if (statusEl) statusEl.textContent = `Bước 2/2: Đang cắt hình chuẩn cho ${formatQuestionPdfLabel(q, i)} (${ci + 1}/${figCandidates.length})...`;
+            const qPct = 58 + Math.round(((ci + 1) / Math.max(1, figCandidates.length)) * 34);
+            const qLbl = formatQuestionPdfLabel(q, i);
+            const msg = `Đang cắt hình ${qLbl} (câu ${i + 1}/${items.length} — ${ci + 1}/${figCandidates.length} hình)`;
+            tmeProgressUpdate(qPct, `Bước 3/4 (${qPct}%): ${qLbl}`, msg);
+            updatePdfInlineProgress(qPct, `${qLbl} (câu ${i + 1}/${items.length})`);
+            if (statusEl) statusEl.textContent = `Bước 3/4 (${qPct}%): ${msg}...`;
             try {
               const hintP = q.figure && q.figure.page ? Number(q.figure.page) : 0;
               q.image = await detectExactFigureForQuestion(window.__tmeLoadedPdf, apiKey, q, i, hintP);
-              if (q.image && q.image.startsWith('data:image')) q.imageRaster = q.image;
+              if (q.image && q.image.startsWith('data:image')) {
+                q.imageRaster = q.image;
+                croppedOk++;
+              }
             } catch (cropErr) {
               q.image = '';
             }
           }
+          tmeProgressUpdate(95, 'Bước 4/4 (95%): Đang lưu câu hỏi vào đề thi...', `${items.length} câu, ${croppedOk} hình`);
+          updatePdfInlineProgress(95, `Đang lưu ${items.length} câu & ${croppedOk} hình...`);
 
           if (targetObj.isMock) {
             targetObj.exam.part1 = items.filter(x => x.type === 'mcq').map((x, idx) => Object.assign({}, x, { id: idx + 1 }));
@@ -10630,6 +10768,8 @@ Chỉ trả về JSON thuần.`;
             targetObj.lesson.practice = items;
             targetObj.lesson.examQuestions = items;
           }
+          tmeProgressDone('Tách đề PDF hoàn tất 100%', `Đã xử lý ${items.length} câu từ "${loaded.fileName}"`);
+          updatePdfInlineProgress(100, `Hoàn tất 100% — Đã tách ${items.length} câu!`);
           window.__tmePendingPdf = null;
           safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
           if (statusEl) statusEl.textContent = `Hoàn tất! Đã nạp ${items.length} câu hỏi và cắt hình 300 DPI vào "${targetObj.isMock ? ('Mã đề ' + targetObj.exam.examCode) : targetObj.lesson.title}"`;
@@ -10701,7 +10841,9 @@ Chỉ trả về JSON thuần.`;
         const apiKey = (document.getElementById('inpGeminiKey')?.value || state.settings.geminiApiKey || '').trim();
         if (!apiKey) { showToast('Cần nhập Gemini API Key để AI biên soạn Lý thuyết & Slide từ PDF', 'warning'); return false; }
         try {
-          if (statusEl) statusEl.textContent = `AI đang đọc "${pdfBundle.fileName}" để biên soạn Bài giảng & Slide trình chiếu...`;
+          tmeProgressStart('AI đang biên soạn Lý thuyết & Slide', 'Bước 1/2 (20%): Đọc nội dung PDF...', pdfBundle.fileName);
+          updatePdfInlineProgress(20, 'Đang đọc PDF & soạn bài giảng...');
+          if (statusEl) statusEl.textContent = `Đang biên soạn (20%): AI đang đọc "${pdfBundle.fileName}"...`;
           const theoryPrompt = `Đọc tài liệu PDF Lý thuyết & Ví dụ Toán THPT này và biên soạn thành JSON chuẩn (escape \\ trong LaTeX, bọc công thức $...$):
 {"summary":"Tóm tắt lý thuyết cốt lõi, định nghĩa, định lý bằng tiếng Việt rõ ràng",
  "formula":"Công thức trọng tâm viết bằng LaTeX (không bọc $ ngoài cùng)",
@@ -10729,7 +10871,9 @@ Chỉ trả về JSON thuần.`;
               }));
             }
             safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
-            if (statusEl) statusEl.textContent = `Đã biên soạn xong Bài giảng & ${targetObj.lesson.slides.length} Slide trình chiếu từ "${pdfBundle.fileName}"!`;
+            tmeProgressDone('Biên soạn hoàn tất 100%', `${targetObj.lesson.slides.length} Slide trình chiếu`);
+            updatePdfInlineProgress(100, `Hoàn tất 100% — ${targetObj.lesson.slides.length} Slide`);
+            if (statusEl) statusEl.textContent = `Hoàn tất 100%: Đã biên soạn Bài giảng & ${targetObj.lesson.slides.length} Slide từ "${pdfBundle.fileName}"!`;
             showToast(`Đã tạo xong Bài giảng & Slide tự động từ "${pdfBundle.fileName}"!`, 'success');
             renderApp();
             return true;
@@ -11614,7 +11758,7 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
             `[TechMathEdu] Kết quả bài làm của em ${r.student} (${r.cls})`,
             `- Đề: ${r.lesson || ('Mã ' + (r.examCode || ''))}`,
             `- Tổng điểm: ${fmtVnNum(r.score || 0, 2)} / 10,00 (P1: ${fmtVnNum(r.p1 || 0, 2)}đ, P2: ${fmtVnNum(r.p2 || 0, 2)}đ, P3: ${fmtVnNum(r.p3 || 0, 2)}đ)`,
-            `- Xếp loại: ${r.rank || computeResultRank(r.score)}`,
+            `- Xếp loại: ${normalizeResultRank(r.rank, r.score)}`,
             r.weakTopicsText ? `- Chuyên đề cần củng cố: ${r.weakTopicsText}` : '',
             (r.wrongSummaryText && r.wrongSummaryText !== 'Đúng toàn bộ') ? `- Câu cần xem lại: ${r.wrongSummaryText}` : '',
             r.teacherComment ? `- Nhận xét: ${r.teacherComment}` : ''
@@ -11641,7 +11785,7 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
               ${renderStrip('Phần III (Câu 1–6)', qColsArr.slice(16, 22), 1)}
             </div>
           ` : '';
-          const copyBar = `<div class="mb-3 flex justify-end"><button id="btnCopyParentFeedback" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Sao chép nhận xét gửi Phụ huynh / Zalo</button></div>`;
+          const copyBar = `<div class="mb-3 flex justify-end"><button id="btnCopyParentFeedback" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Sao chép nhận xét Zalo</button></div>`;
           if (r.diagnostic) {
             bodyEl.innerHTML = copyBar + grid22Html + renderDiagnosticCardHtml(r.diagnostic, true);
           } else {

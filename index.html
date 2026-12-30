@@ -93,13 +93,8 @@
       }
       .option-btn {
         width: 100% !important;
-        min-height: 42px;
-        padding: 9px 10px !important;
+        padding: 7px 8px !important;
         font-size: 0.98em;
-      }
-      .tme-fig-tools button {
-        width: 40px !important;
-        height: 40px !important;
       }
       .q-stem {
         font-size: 1em;
@@ -1374,29 +1369,14 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
       });
     }
 
-    let __tmeMjxRaf = 0;
-    let __tmeMjxChain = Promise.resolve();
     function typesetMath(scope) {
-      const targetEl = scope || document;
-      if (__tmeMjxRaf) cancelAnimationFrame(__tmeMjxRaf);
-      __tmeMjxRaf = requestAnimationFrame(() => {
-        __tmeMjxRaf = 0;
-        if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
-          __tmeMjxChain = __tmeMjxChain.then(() => {
-            if (scope && !document.contains(scope)) return;
-            if (typeof window.MathJax.typesetClear === 'function' && scope) {
-              try { window.MathJax.typesetClear([scope]); } catch (_) {}
-            }
-            return window.MathJax.typesetPromise(scope ? [scope] : undefined);
-          }).then(() => {
-            applyAdaptiveOptionGrids(targetEl);
-          }).catch(() => {
-            applyAdaptiveOptionGrids(targetEl);
-          });
-        } else {
-          applyAdaptiveOptionGrids(targetEl);
-        }
-      });
+      if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
+        window.MathJax.typesetPromise(scope ? [scope] : undefined).then(() => {
+          applyAdaptiveOptionGrids(scope || document);
+        }).catch(() => {});
+      } else {
+        applyAdaptiveOptionGrids(scope || document);
+      }
     }
 
     if (document.fonts && document.fonts.ready) {
@@ -2379,7 +2359,8 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
         defaultExamViewMode: 'full',
         showExamOmr: true,
         examFontSize: 'normal',
-        latexFontSync: true
+        latexFontSync: true,
+        examOnlyMode: false
       }, safeGet(STORAGE_KEYS.SETTINGS, {})),
       activeTab: '12',
       searchQuery: '',
@@ -2421,6 +2402,7 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
         const boot = JSON.parse(document.getElementById('tmePortalBootstrap').textContent || '{}');
         if (boot && boot.settings) {
           state.settings = Object.assign({}, state.settings, boot.settings, { geminiApiKey: state.settings.geminiApiKey || '' });
+          if (state.settings.examOnlyMode) state.activeTab = 'mock';
         }
       } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
       if (state.settings.darkMode) document.documentElement.classList.add('dark');
@@ -2608,22 +2590,12 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
       });
     }
 
-    function sanitizeSvgMarkup(svgStr) {
-      return String(svgStr || '')
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
-        .replace(/<(?:iframe|object|embed|applet|meta|link)[^>]*>[\s\S]*?<\/(?:iframe|object|embed|applet)>/gi, '')
-        .replace(/<(?:iframe|object|embed|applet|meta|link)[^>]*\/?>/gi, '')
-        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-        .replace(/\b(?:xlink:)?href\s*=\s*(?:"\s*(?:javascript|data\s*:\s*text\/html)[^"]*"|'\s*(?:javascript|data\s*:\s*text\/html)[^']*')/gi, '');
-    }
-
     function renderFigureBlock(fig, caption) {
       const resolved = resolveFigureSource(fig);
       if (!resolved) return '';
       const isSvg = resolved.trim().startsWith('<svg');
       const inner = isSvg
-        ? sanitizeSvgMarkup(resolved)
+        ? resolved
         : `<img src="${resolved}" alt="${escapeHtml(caption || 'Hình minh họa')}" class="pdf-exact-img max-w-full h-auto mx-auto rounded-lg transition-all duration-200" />`;
       return `
         <div class="tme-fig-box my-3 flex items-start gap-2 sm:gap-2.5 max-w-full" data-fig-zoom="1">
@@ -3702,7 +3674,7 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
                   <span class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-extrabold shrink-0">GDPT 2018</span>
                 </div>
                 <p class="text-xs sm:text-sm text-indigo-100/90 mt-1 leading-relaxed">
-                  <span>Bài giảng, Luyện tập và Thi thử 2027</span><span class="hidden sm:inline mx-1.5 opacity-60" aria-hidden="true">—</span><span class="block sm:inline text-sky-200 font-semibold">www.techmathedu.com</span>
+                  <span>${state.settings.examOnlyMode ? 'Phòng Thi Thử Toán THPT 2027' : 'Bài giảng, Luyện tập và Thi thử 2027'}</span><span class="hidden sm:inline mx-1.5 opacity-60" aria-hidden="true">—</span><span class="block sm:inline text-sky-200 font-semibold">www.techmathedu.com</span>
                 </p>
               </div>
             </div>
@@ -3818,7 +3790,9 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
     }
 
     function renderHubView() {
-      const isMockTab = state.activeTab === 'mock';
+      const examOnly = !!(state.settings && state.settings.examOnlyMode);
+      if (examOnly && state.activeTab !== 'mock') state.activeTab = 'mock';
+      const isMockTab = examOnly || state.activeTab === 'mock';
       const g = state.portalData.grades[state.activeTab] || state.portalData.grades['12'];
       const q = state.searchQuery.trim().toLowerCase();
       const mockCount = ((state.portalData && state.portalData.mockExams) || []).length;
@@ -3905,32 +3879,34 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
         <div class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
           <div class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
             <div class="flex flex-wrap items-center gap-1.5">
-              ${['12', '11', '10'].map(k => `
+              ${examOnly ? '' : ['12', '11', '10'].map(k => `
                 <button type="button" data-grade-tab="${k}" class="js-grade-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 shrink-0 transition ${state.activeTab === k ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}">
                   <i data-lucide="graduation-cap" class="w-4 h-4"></i>
                   <span>Lớp ${k}</span>
                   <span class="px-1.5 py-0.5 rounded-md text-[10px] ${state.activeTab === k ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">${countLessonsInGrade(k)} bài</span>
                 </button>
               `).join('')}
-              <button type="button" data-grade-tab="mock" class="js-grade-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 shrink-0 transition ${state.activeTab === 'mock' ? 'bg-amber-600 text-white shadow' : 'text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-950/60'}">
+              <button type="button" data-grade-tab="mock" class="js-grade-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 shrink-0 transition ${isMockTab ? 'bg-amber-600 text-white shadow' : 'text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-950/60'}">
                 <i data-lucide="award" class="w-4 h-4"></i>
-                <span>Thi Thử 2027</span>
-                <span class="px-1.5 py-0.5 rounded-md text-[10px] ${state.activeTab === 'mock' ? 'bg-white/20 text-white' : 'bg-amber-200/70 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200'}">${mockCount} đề</span>
+                <span>${examOnly ? 'Kho Đề Thi Thử 2027' : 'Thi Thử 2027'}</span>
+                <span class="px-1.5 py-0.5 rounded-md text-[10px] ${isMockTab ? 'bg-white/20 text-white' : 'bg-amber-200/70 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200'}">${mockCount} đề</span>
               </button>
+              ${examOnly ? '' : `
               <button type="button" data-grade-tab="level" class="js-grade-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 shrink-0 whitespace-nowrap ${state.activeTab === 'level' ? 'bg-emerald-600 text-white shadow' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100'}">
                 <i data-lucide="layers" class="w-4 h-4"></i>
                 <span>Ôn Mức Độ</span>
-              </button>
+              </button>`}
             </div>
             <div class="flex flex-wrap items-center gap-2">
+              ${(examOnly || isMockTab) ? '' : `
               <div class="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
                 ${[['all', 'Tất cả'], ['todo', 'Chưa học'], ['done', 'Đã xong']].map(([val, lbl]) => `
                   <button type="button" data-filter="${val}" class="js-status-filter px-2.5 py-1.5 rounded-lg transition ${state.statusFilter === val ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm' : 'text-slate-500 dark:text-slate-400'}">${lbl}</button>
                 `).join('')}
-              </div>
-              <div class="relative flex-1 sm:w-56">
+              </div>`}
+              <div class="relative flex-1 sm:w-60">
                 <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                <input id="inpPortalSearch" type="text" value="${escapeHtml(state.searchQuery)}" placeholder="Tìm bài học hoặc chương..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <input id="inpPortalSearch" type="text" value="${escapeHtml(state.searchQuery)}" placeholder="${(examOnly || isMockTab) ? 'Tìm mã đề hoặc tên đề thi...' : 'Tìm bài học hoặc chương...'}" class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               </div>
             </div>
           </div>
@@ -6230,7 +6206,7 @@ Trả về JSON duy nhất: {"graphSpec": null, "svg": "<svg viewBox=\\"0 0 380 
             if (mSvg) svg = mSvg[0].replace(/\\"/g, '"').replace(/\\n/g, '\n');
           }
           if (!svg.includes('<svg') || !svg.includes('</svg>')) throw new Error(`${model}: AI chưa trả về SVG hợp lệ`);
-          const cleanSvg = sanitizeSvgMarkup(svg);
+          const cleanSvg = svg.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '');
           return { svg: cleanSvg, savedMathSpec, model };
         } catch (e) {
           if (/API_KEY_INVALID|API key not valid|không hợp lệ/i.test(e.message)) throw e;
@@ -8775,6 +8751,13 @@ function renderAdminView() {
                 <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer text-[11px] font-bold"><input id="chkShuffleOptions" type="checkbox" ${state.settings.shuffleOptions ? 'checked' : ''} class="w-4 h-4 rounded accent-indigo-600" /><span>Đảo A-B-C-D</span></label>
                 <label class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer text-[11px] font-bold"><input id="chkAutoFullscreen" type="checkbox" ${state.settings.autoFullscreen !== false ? 'checked' : ''} class="w-4 h-4 rounded accent-indigo-600" /><span>Toàn màn hình</span></label>
               </div>
+              <label class="flex items-start gap-2.5 p-3 rounded-xl border ${state.settings.examOnlyMode ? 'border-amber-400 bg-amber-50/80 dark:bg-amber-950/30 dark:border-amber-700' : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50'} cursor-pointer transition">
+                <input id="chkExamOnlyMode" type="checkbox" ${state.settings.examOnlyMode ? 'checked' : ''} class="w-4 h-4 mt-0.5 rounded accent-amber-600 shrink-0" />
+                <div class="min-w-0">
+                  <div class="text-xs font-extrabold text-slate-900 dark:text-white">Chế độ Chỉ dùng Đề thi (Ẩn Lớp 10, 11, 12 &amp; Ôn Mức Độ)</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Khi bật, học sinh mở cổng sẽ vào thẳng Kho Đề Thi Thử; toàn bộ 31 bài học 10–11–12 vẫn được giữ nguyên để bật lại bất cứ lúc nào.</div>
+                </div>
+              </label>
               <div class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
                 <div class="text-[11px] font-extrabold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Giao diện Phòng thi Học sinh (Học sinh không tự chỉnh)</div>
                 <div class="grid grid-cols-2 gap-2">
@@ -10320,7 +10303,26 @@ function renderAdminView() {
           else exportQuestionBankExStyTex(tgt.getQuestions());
         });
       }
-      // Unified btnExportStandaloneHtml listener is bound once below for all Admin tabs
+      const btnHtmlNonStudio = document.getElementById('btnExportStandaloneHtml');
+      if (btnHtmlNonStudio && state.adminSubTab !== 'studio') {
+        btnHtmlNonStudio.addEventListener('click', () => {
+          try {
+            const clone = document.documentElement.cloneNode(true);
+            const rEl = clone.querySelector('#appRoot'); if (rEl) rEl.innerHTML = '';
+            const tEl = clone.querySelector('#toastContainer'); if (tEl) tEl.innerHTML = '';
+            clone.querySelectorAll('style[id^="MJX-"], style[data-mjx]').forEach(st => st.remove());
+            const safeSettings = Object.assign({}, state.settings, { geminiApiKey: '' });
+            delete safeSettings.adminPin;
+            const payload = { portalData: state.portalData, settings: safeSettings };
+            const boot = clone.querySelector('#tmePortalBootstrap');
+            if (boot) boot.textContent = JSON.stringify(payload).replace(/<\/script/gi, '<\\/script');
+            downloadTextBlob('<!DOCTYPE html>\n' + clone.outerHTML, 'techmathedu-portal-2027.html', 'text/html;charset=utf-8');
+            showToast('Đã xuất file HTML độc lập sẵn sàng đẩy lên GitHub!', 'success');
+          } catch (err) {
+            showToast('Lỗi xuất HTML: ' + err.message, 'error');
+          }
+        });
+      }
 
       if (state.adminSubTab === 'bank') {
         const getFilteredBank = () => {
@@ -11689,6 +11691,14 @@ function renderAdminView() {
         safeSet(STORAGE_KEYS.SETTINGS, state.settings);
         showToast(state.settings.shuffleQuestions ? 'Đã bật đảo thứ tự câu hỏi trong từng phần' : 'Đã tắt đảo câu hỏi', 'info');
       });
+      const chkExamOnly = document.getElementById('chkExamOnlyMode');
+      if (chkExamOnly) chkExamOnly.addEventListener('change', (e) => {
+        state.settings.examOnlyMode = !!e.target.checked;
+        state.activeTab = state.settings.examOnlyMode ? 'mock' : '12';
+        safeSet(STORAGE_KEYS.SETTINGS, state.settings);
+        showToast(state.settings.examOnlyMode ? 'Đã bật Chế độ Chỉ dùng Đề thi (ẩn Lớp 10, 11, 12)' : 'Đã hiện lại đầy đủ Lớp 10, 11, 12 và Ôn Mức Độ', 'success');
+        renderApp();
+      });
       const chkShO = document.getElementById('chkShuffleOptions');
       if (chkShO) chkShO.addEventListener('change', (e) => {
         state.settings.shuffleOptions = !!e.target.checked;
@@ -12502,7 +12512,7 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
             }
           }
           if (!rawSvg.includes('<svg') || !rawSvg.includes('</svg>')) throw new Error('Chưa nhận được mã SVG hợp lệ');
-          const cleanSvg = sanitizeSvgMarkup(rawSvg);
+          const cleanSvg = rawSvg.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '');
           setAdminTargetQuestionImage(target, idx, cleanSvg);
           const refQ = getAdminTargetQuestionRef(target, idx);
           let tikzCheck = { ok: false, warnings: ['Không có mã TikZ'], tag: 'tikz' };

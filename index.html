@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TOÁN HỌC THPT 2027 (v19) — TechMathEdu (www.techmathedu.com)</title>
+  <title>TOÁN HỌC THPT 2027 (v22) — TechMathEdu (www.techmathedu.com)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=STIX+Two+Text:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -55,7 +55,8 @@
       line-height: 1.72;
       font-kerning: normal;
       overflow-wrap: break-word;
-      word-break: break-word;
+      word-break: normal;
+      text-wrap: pretty;
     }
     mjx-container:not([display="true"]) {
       display: inline !important;
@@ -92,8 +93,12 @@
       }
       .option-btn {
         width: 100% !important;
-        padding: 7px 8px !important;
+        min-height: 42px;
+        padding: 8px 10px !important;
         font-size: 0.98em;
+      }
+      .js-open-mode, #btnSubmitExam, #btnStartExam, #btnSlidePrev, #btnSlideNext {
+        min-height: 40px;
       }
       .q-stem {
         font-size: 1em;
@@ -103,18 +108,49 @@
         font-size: 0.94em !important;
         max-width: calc(100vw - 44px) !important;
       }
-      .math-table-wrap {
-        max-width: calc(100vw - 40px);
+      .q-stem {
+        min-width: 0;
+        max-width: 100%;
+      }
+      .math-table-wrap, .q-stem > div.overflow-x-auto {
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
         -webkit-overflow-scrolling: touch;
+      }
+      .math-table, .q-stem table {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100%;
+        font-size: 11.5px !important;
+        table-layout: auto !important;
+      }
+      .math-table th, .math-table td, .q-stem table th, .q-stem table td {
+        padding: 5px 3px !important;
+        line-height: 1.3 !important;
+        white-space: nowrap !important;
+        word-break: normal !important;
+      }
+      .math-table th:first-child, .math-table td:first-child,
+      .q-stem table th:first-child, .q-stem table td:first-child {
+        white-space: normal !important;
+        word-break: normal !important;
+        overflow-wrap: break-word !important;
+        min-width: 66px;
+        max-width: 96px;
+        text-align: left !important;
+        padding-left: 6px !important;
+        padding-right: 5px !important;
       }
       .no-scrollbar::-webkit-scrollbar { display: none; }
       .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     }
-    .math-table-wrap, .q-stem > div.overflow-x-auto { overflow-x: auto !important; -webkit-overflow-scrolling: touch; max-width: 100%; margin: 12px 0; border-radius: 10px; }
+    .math-table-wrap, .q-stem > div.overflow-x-auto { overflow-x: auto !important; -webkit-overflow-scrolling: touch; width: 100%; max-width: 100%; margin: 12px 0; border-radius: 10px; }
     .math-table-wrap { border: 1px solid #cbd5e1; background: #ffffff; }
     .dark .math-table-wrap { border-color: #334155; background: #0f172a; }
-    .math-table, .q-stem table { border-collapse: collapse; width: max-content !important; min-width: 100%; font-size: 0.92em; }
-    .math-table th, .math-table td, .q-stem table th, .q-stem table td { padding: 8px 12px; text-align: center; white-space: nowrap !important; word-break: keep-all !important; }
+    .math-table, .q-stem table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+    .math-table th, .math-table td, .q-stem table th, .q-stem table td { padding: 8px 10px; text-align: center; white-space: nowrap; word-break: normal; }
+    .math-table th:first-child, .math-table td:first-child, .q-stem table th:first-child, .q-stem table td:first-child { white-space: normal; word-break: normal; overflow-wrap: break-word; }
     .math-table th, .math-table td { border: 1px solid #cbd5e1; }
     .math-table thead th, .math-table tr:first-child th { background: #f1f5f9; font-weight: 700; color: #0f172a; }
     .dark .math-table th, .dark .math-table td { border-color: #334155; color: #e2e8f0; }
@@ -883,40 +919,118 @@
       }
     }
 
-    async function discoverActiveGeminiModels(apiKey) {
-      const ctrl = new AbortController();
-      const tOut = setTimeout(() => ctrl.abort(), 8000);
-      try {
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, { signal: ctrl.signal });
-        if (!resp.ok) return [];
-        const data = await resp.json().catch(() => ({}));
-        const list = Array.isArray(data.models) ? data.models : [];
-        return list
-          .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-          .map(m => String(m.name || '').replace(/^models\//, ''))
-          .filter(n => /^gemini-/i.test(n) && !/embedding|tts|imagen|veo|audio|live|robotics/i.test(n))
-          .sort((a, b) => {
-            const rank = (x) => (/flash/i.test(x) ? 0 : /pro/i.test(x) ? 1 : 2);
-            if (rank(a) !== rank(b)) return rank(a) - rank(b);
-            return b.localeCompare(a, undefined, { numeric: true });
-          })
-          .slice(0, 4);
-      } catch (e) {
-        return [];
-      } finally {
-        clearTimeout(tOut);
+    window.__tmeModelCache = window.__tmeModelCache || { key: '', ts: 0, models: [] };
+
+    function scoreGeminiModelName(name, mode = 'deep') {
+      const n = String(name || '').toLowerCase();
+      let s = 100;
+      // Prioritize user's flagship / Neon / deep reasoning models
+      if (/neon/i.test(n)) s += (mode === 'deep' ? 1200 : 1100);
+      else if (/carbon/i.test(n)) s += (mode === 'deep' ? 1150 : 950);
+      else if (/helium/i.test(n)) s += (mode === 'deep' ? 1050 : 1080);
+      else if (/hydrogen/i.test(n)) s += 980;
+      // Generation version boost (4.x > 3.x > 2.5 > 2.0 > 1.5)
+      const verM = n.match(/gemini-(\d+)(?:\.(\d+))?/);
+      if (verM) {
+        const maj = Number(verM[1] || 0);
+        const min = Number(verM[2] || 0);
+        s += maj * 180 + min * 18;
       }
+      if (mode === 'deep') {
+        if (/pro/i.test(n)) s += 220;
+        if (/thinking/i.test(n)) s += 160;
+        if (/flash/i.test(n)) s += 90;
+        if (/lite/i.test(n)) s -= 120;
+      } else {
+        if (/flash/i.test(n) && !/lite/i.test(n)) s += 220;
+        if (/pro/i.test(n)) s += 120;
+        if (/lite/i.test(n)) s += 40;
+      }
+      if (/exp|experimental/i.test(n)) s -= 25;
+      if (/001$/i.test(n)) s -= 15;
+      return s;
+    }
+
+    async function discoverActiveGeminiModels(apiKey, options = {}) {
+      const key = String(apiKey || '').trim();
+      if (!key) return [];
+      const mode = options.mode === 'fast' ? 'fast' : 'deep';
+      const force = !!options.forceRefresh;
+      const now = Date.now();
+      let rawModels = [];
+
+      if (!force && window.__tmeModelCache.key === key && (now - window.__tmeModelCache.ts) < 600000 && window.__tmeModelCache.models.length) {
+        rawModels = window.__tmeModelCache.models.slice();
+      } else {
+        const ctrl = new AbortController();
+        const tOut = setTimeout(() => ctrl.abort(), 9000);
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`, { signal: ctrl.signal });
+          if (resp.ok) {
+            const data = await resp.json().catch(() => ({}));
+            const list = Array.isArray(data.models) ? data.models : [];
+            rawModels = list
+              .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+              .map(m => String(m.name || '').replace(/^models\//, ''))
+              .filter(n => /^gemini-/i.test(n) && !/embedding|tts|imagen|veo|audio|live|robotics|aqa|computer-use|image-generation/i.test(n));
+            if (rawModels.length) {
+              window.__tmeModelCache = { key, ts: now, models: rawModels.slice() };
+            }
+          }
+        } catch (e) {
+          console.warn('[TechMathEdu] Model discovery fallback:', e && e.message);
+        } finally {
+          clearTimeout(tOut);
+        }
+      }
+
+      const sorted = rawModels.slice().sort((a, b) => {
+        const diff = scoreGeminiModelName(b, mode) - scoreGeminiModelName(a, mode);
+        if (diff !== 0) return diff;
+        return b.localeCompare(a, undefined, { numeric: true });
+      });
+
+      const preferred = String((typeof state !== 'undefined' && state.settings && state.settings.geminiModel) || '').trim();
+      const fallbackSeeds = mode === 'deep'
+        ? ['gemini-4-neon', 'gemini-4-carbon', 'gemini-3.1-pro-preview', 'gemini-2.5-pro', 'gemini-2.5-flash']
+        : ['gemini-4-neon', 'gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-2.5-pro'];
+
+      const ordered = [];
+      if (preferred && preferred !== 'auto') ordered.push(preferred);
+      // Put ACTUAL account-discovered models FIRST to match user's account with 0 wasted 404s
+      sorted.forEach(m => { if (!ordered.includes(m)) ordered.push(m); });
+      fallbackSeeds.forEach(m => { if (!ordered.includes(m)) ordered.push(m); });
+      return ordered.slice(0, 8);
+    }
+
+    function buildGeminiGenConfig(modelName, opts = {}) {
+      const cfg = { temperature: opts.temperature ?? (opts.deepAnalysis ? 0.1 : 0.08) };
+      if (opts.jsonMode !== false) cfg.responseMimeType = 'application/json';
+      if (opts.deepAnalysis && opts.useThinking !== false) {
+        if (/gemini-(4-neon|helium|4-hydrogen)/i.test(modelName)) {
+          cfg.thinkingConfig = { thinkingLevel: 'XHIGH' };
+        } else if (/gemini-(4-|3\.)/i.test(modelName)) {
+          cfg.thinkingConfig = { thinkingLevel: 'HIGH' };
+        } else if (/2\.5-(pro|flash)|thinking/i.test(modelName)) {
+          cfg.thinkingConfig = { thinkingBudget: /pro/i.test(modelName) ? 16384 : 8192 };
+        }
+      }
+      return cfg;
+    }
+
+    function extractGeminiAnswerText(data) {
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const answerParts = parts.filter(p => !p.thought && typeof p.text === 'string');
+      return (answerParts.length ? answerParts : parts).map(p => p.text || '').join('').trim();
     }
 
     async function callGeminiPdfPhase(apiKey, base64Pdf, promptText) {
-      const seedModels = ['gemini-4-carbon', 'gemini-4-neon', 'gemini-helium', 'gemini-3.1-pro-preview', 'gemini-3.8-flash', 'gemini-2.5-flash'];
-      const discovered = await discoverActiveGeminiModels(apiKey);
-      const modelNames = Array.from(new Set([...seedModels, ...discovered]));
+      const modelNames = await discoverActiveGeminiModels(apiKey, { mode: 'deep' });
       const errors = [];
 
       for (const modelName of modelNames) {
         const ctrl = new AbortController();
-        const tOut = setTimeout(() => ctrl.abort(), 45000);
+        const tOut = setTimeout(() => ctrl.abort(), 55000);
         try {
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
             method: 'POST',
@@ -924,7 +1038,7 @@
             signal: ctrl.signal,
             body: JSON.stringify({
               contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: 'application/pdf', data: base64Pdf } }] }],
-              generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+              generationConfig: buildGeminiGenConfig(modelName, { deepAnalysis: false, jsonMode: true, temperature: 0.1 })
             })
           });
           const data = await resp.json().catch(() => ({}));
@@ -939,16 +1053,14 @@
             }
             throw new Error(`${modelName}: ${msg}`);
           }
-          const parts = data?.candidates?.[0]?.content?.parts || [];
-          const answerParts = parts.filter(p => !p.thought && typeof p.text === 'string');
-          const rawJson = (answerParts.length ? answerParts : parts).map(p => p.text || '').join('').trim();
+          const rawJson = extractGeminiAnswerText(data);
           if (!rawJson) throw new Error(data?.error?.message || `${modelName}: Không nhận được dữ liệu`);
           return safeParseGeminiJson(rawJson);
         } catch (err) {
           if (/API_KEY_INVALID|API key not valid|không hợp lệ/i.test(err.message)) {
             throw err;
           }
-          errors.push(err.name === 'AbortError' ? `${modelName}: Quá thời gian 45 giây` : err.message);
+          errors.push(err.name === 'AbortError' ? `${modelName}: Quá thời gian 55 giây` : err.message);
         } finally {
           clearTimeout(tOut);
         }
@@ -958,30 +1070,20 @@
 
     async function callGeminiImagePhase(apiKey, base64Img, mimeType, promptText, options = {}) {
       const deepAnalysis = !!options.deepAnalysis;
-      const discovered = await discoverActiveGeminiModels(apiKey);
-      const flagshipDiscovered = discovered.filter(m => /4-carbon|4-neon|helium|4-hydrogen|3\.1-pro|3-pro|pro|thinking/i.test(m));
-      const otherDiscovered = discovered.filter(m => !/4-carbon|4-neon|helium|4-hydrogen|3\.1-pro|3-pro|pro|thinking/i.test(m));
-      const seedModels = deepAnalysis
-        ? ['gemini-4-carbon', 'gemini-4-neon', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-3.1-pro-preview', 'gemini-3.8-flash', 'gemini-2.5-pro', 'gemini-2.5-flash', ...flagshipDiscovered, ...otherDiscovered]
-        : ['gemini-helium', 'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-2.5-flash', ...discovered];
-      const modelNames = Array.from(new Set(seedModels));
+      const modelNames = await discoverActiveGeminiModels(apiKey, { mode: deepAnalysis ? 'deep' : 'fast' });
       const errors = [];
 
       const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
-      const invokeModel = async (modelName, useThinking) => {
-        if (onProgress) onProgress(`Đang phân tích sâu bằng ${modelName}...`);
-        const genCfg = { responseMimeType: 'application/json', temperature: deepAnalysis ? 0.1 : 0.05 };
-        if (useThinking) {
-          if (/gemini-(4-neon|helium|4-hydrogen)/i.test(modelName)) {
-            genCfg.thinkingConfig = { thinkingLevel: 'XHIGH' };
-          } else if (/gemini-(4-|3\.)/i.test(modelName)) {
-            genCfg.thinkingConfig = { thinkingLevel: 'HIGH' };
-          } else if (/2\.5-(pro|flash)|thinking/i.test(modelName)) {
-            genCfg.thinkingConfig = { thinkingBudget: /pro/i.test(modelName) ? 16384 : 8192 };
-          }
-        }
+      const invokeModel = async (modelName, useThinking, useJsonMode) => {
+        if (onProgress) onProgress(`Đang phân tích bằng ${modelName}...`);
+        const genCfg = buildGeminiGenConfig(modelName, {
+          deepAnalysis,
+          useThinking,
+          jsonMode: useJsonMode,
+          temperature: deepAnalysis ? 0.1 : 0.05
+        });
         const ctrl = new AbortController();
-        const tOut = setTimeout(() => ctrl.abort(), 35000);
+        const tOut = setTimeout(() => ctrl.abort(), 45000);
         try {
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
             method: 'POST',
@@ -1001,9 +1103,12 @@
 
       for (const modelName of modelNames) {
         try {
-          let { resp, data } = await invokeModel(modelName, deepAnalysis);
-          if (!resp.ok && deepAnalysis && resp.status === 400 && /thinking/i.test(data?.error?.message || '')) {
-            ({ resp, data } = await invokeModel(modelName, false));
+          let { resp, data } = await invokeModel(modelName, deepAnalysis, true);
+          if (!resp.ok && resp.status === 400) {
+            const errMsg = data?.error?.message || '';
+            if (/thinking|responseMimeType|json/i.test(errMsg)) {
+              ({ resp, data } = await invokeModel(modelName, false, !/responseMimeType|json/i.test(errMsg)));
+            }
           }
           if (!resp.ok) {
             const msg = data?.error?.message || `HTTP ${resp.status}`;
@@ -1011,17 +1116,14 @@
             if ([400, 404, 429, 500, 502, 503, 504].includes(resp.status)) { errors.push(`${modelName}: ${msg}`); continue; }
             throw new Error(`${modelName}: ${msg}`);
           }
-          const parts = data?.candidates?.[0]?.content?.parts || [];
-          // Exclude internal thinking parts when Gemini 2.5 Pro/Flash Deep Thinking is active
-          const answerParts = parts.filter(p => !p.thought && typeof p.text === 'string');
-          const rawJson = (answerParts.length ? answerParts : parts).map(p => p.text || '').join('').trim();
+          const rawJson = extractGeminiAnswerText(data);
           if (!rawJson) throw new Error(`${modelName}: Không nhận được dữ liệu`);
           const parsed = safeParseGeminiJson(rawJson);
           if (parsed && typeof parsed === 'object') parsed._usedModel = modelName;
           return parsed;
         } catch (err) {
           if (/API_KEY_INVALID|API key not valid|không hợp lệ/i.test(err.message)) throw err;
-          errors.push(err.message);
+          errors.push(err.name === 'AbortError' ? `${modelName}: Quá thời gian 45 giây` : err.message);
         }
       }
       throw new Error(errors[0] || 'Không kết nối được Gemini Vision');
@@ -1043,7 +1145,7 @@
       const pNum = Math.max(1, Math.min(pdfDoc.numPages, Math.round(Number(pageNum) || 1)));
       const page = await pdfDoc.getPage(pNum);
       const baseVp = page.getViewport({ scale: 1 });
-      const scale = Math.min(2.2, Math.max(1.4, 1280 / Math.max(1, baseVp.width)));
+      const scale = Math.min(2.4, Math.max(1.5, 1440 / Math.max(1, baseVp.width)));
       const vp = page.getViewport({ scale });
       const cv = document.createElement('canvas');
       cv.width = Math.round(vp.width);
@@ -1052,46 +1154,59 @@
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, cv.width, cv.height);
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
-      return { pageNum: pNum, base64: cv.toDataURL('image/jpeg', 0.92).split(',')[1] };
+      return { pageNum: pNum, base64: cv.toDataURL('image/jpeg', 0.93).split(',')[1] };
     }
 
     async function findBestPageForQuestion(pdfDoc, base64Pdf, apiKey, q, qIdx, hintPage) {
       const label = formatQuestionPdfLabel(q, qIdx);
       const cleanText = stripHtmlAndTex(q.question || q.stem || '');
-      // 1. Try fast local PDF text matching using distinctive Vietnamese words from the question
-      const words = cleanText
+      const qNum = Number(q?.partIdx || (qIdx + 1));
+      const stopWords = new Set(['trong', 'không', 'được', 'những', 'hình', 'như', 'hàm', 'bằng', 'của', 'biết', 'tính', 'tìm', 'cho', 'sau', 'dưới', 'trên', 'bên', 'nào', 'đây', 'giá', 'trị', 'mệnh', 'đề', 'đúng', 'sai', 'điểm', 'đường', 'thẳng', 'mặt', 'phẳng']);
+      const rawWords = cleanText
         .replace(/\$[^$]*\$/g, ' ')
         .replace(/[^a-zA-Z0-9À-ỹ\s]/g, ' ')
         .split(/\s+/)
-        .filter(w => w.length >= 4)
-        .slice(0, 10);
+        .map(w => w.trim())
+        .filter(w => w.length >= 3);
+      const distinctiveWords = rawWords.filter(w => w.length >= 4 && !stopWords.has(w.toLowerCase())).slice(0, 12);
+      const phrase3 = rawWords.length >= 4 ? rawWords.slice(0, 4).join(' ').toLowerCase() : '';
+      const qNumRe = new RegExp(`(?:^|\\s)câu\\s*${qNum}\\s*[.:]`, 'i');
+      const partRe = q?.part === 2 ? /phần\s*ii\b/i : (q?.part === 3 ? /phần\s*iii\b/i : /phần\s*i\b(?!i)/i);
 
-      if (words.length >= 3 && pdfDoc) {
-        let bestPage = 0, bestHits = 0;
+      if (pdfDoc) {
+        let bestPage = 0, bestScore = 0;
+        let lastSeenPart = 1;
         for (let p = 1; p <= pdfDoc.numPages; p++) {
           try {
             const page = await pdfDoc.getPage(p);
             const tc = await page.getTextContent();
-            const txt = tc.items.map(it => it.str).join(' ').toLowerCase();
-            let hits = 0;
-            words.forEach(w => { if (txt.includes(w.toLowerCase())) hits++; });
-            if (hits > bestHits) { bestHits = hits; bestPage = p; }
+            const txt = tc.items.map(it => it.str).join(' ').replace(/\s+/g, ' ');
+            const low = txt.toLowerCase();
+            if (/phần\s*iii\b/i.test(low)) lastSeenPart = 3;
+            else if (/phần\s*ii\b/i.test(low)) lastSeenPart = 2;
+            else if (/phần\s*i\b(?!i)/i.test(low)) lastSeenPart = 1;
+
+            let score = 0;
+            if (qNumRe.test(low)) score += 7;
+            if (q?.part && (partRe.test(low) || lastSeenPart === Number(q.part))) score += 3;
+            if (phrase3 && low.includes(phrase3)) score += 10;
+            distinctiveWords.forEach(w => { if (low.includes(w.toLowerCase())) score += 2; });
+            if (hintPage && Math.round(hintPage) === p) score += 2;
+            if (score > bestScore) { bestScore = score; bestPage = p; }
           } catch (e) { console.warn("[TechMathEdu]", e && e.message ? e.message : e); }
         }
-        if (bestPage > 0 && bestHits >= Math.min(4, Math.ceil(words.length * 0.5))) {
+        if (bestPage > 0 && bestScore >= 8) {
           return bestPage;
         }
       }
 
-      // 2. Fallback to hintPage if valid
       if (hintPage && hintPage >= 1 && hintPage <= pdfDoc.numPages) {
         return Math.round(hintPage);
       }
 
-      // 3. Fallback to Gemini PDF page locator (for scanned PDFs without text layer)
       try {
         const res = await callGeminiPdfPhase(apiKey, base64Pdf,
-          `Xác định chính xác SỐ TRANG (từ 1 đến ${pdfDoc.numPages}) chứa câu hỏi "${label}" có nội dung bắt đầu bằng: "${cleanText.slice(0, 180)}". Trả về JSON: {"page":1,"hasFigure":true}`
+          `Xác định chính xác SỐ TRANG (từ 1 đến ${pdfDoc.numPages}) chứa câu hỏi "${label}" có nội dung bắt đầu bằng: "${cleanText.slice(0, 200)}". Trả về JSON: {"page":1,"hasFigure":true}`
         );
         const p = Math.round(Number(res?.page || 1));
         return Math.max(1, Math.min(pdfDoc.numPages, p));
@@ -1100,28 +1215,65 @@
       }
     }
 
+    function normalizeVisionBbox(det) {
+      if (!det || det.hasFigure === false) return null;
+      let ymin, xmin, ymax, xmax;
+      const arr = Array.isArray(det.box_2d) ? det.box_2d : (Array.isArray(det.bbox) ? det.bbox : null);
+      if (arr && arr.length === 4) {
+        [ymin, xmin, ymax, xmax] = arr.map(Number);
+      } else {
+        ymin = Number(det.ymin); xmin = Number(det.xmin); ymax = Number(det.ymax); xmax = Number(det.xmax);
+      }
+      if ([ymin, xmin, ymax, xmax].some(v => !Number.isFinite(v))) return null;
+      // Auto-convert 0..1 normalized boxes to 0..1000 scale
+      if (Math.max(ymin, xmin, ymax, xmax) <= 1.05) {
+        ymin *= 1000; xmin *= 1000; ymax *= 1000; xmax *= 1000;
+      }
+      // Label-safe breathing room (+8/1000 ~ 0.8% around box before Ink-Projection snap)
+      ymin = Math.max(0, Math.round(ymin - 8));
+      xmin = Math.max(0, Math.round(xmin - 8));
+      ymax = Math.min(1000, Math.round(ymax + 8));
+      xmax = Math.min(1000, Math.round(xmax + 8));
+      const bw = xmax - xmin, bh = ymax - ymin;
+      if (bw < 25 || bh < 20) return null;
+      // Reject degenerate full-page box (>78% page area)
+      if ((bw * bh) / 1000000 > 0.78) return null;
+      return { ymin, xmin, ymax, xmax };
+    }
+
     async function detectExactFigureForQuestion(loaded, apiKey, q, qIdx, hintPage) {
       const pdfDoc = loaded.pdfDoc;
       const label = formatQuestionPdfLabel(q, qIdx);
-      const cleanText = stripHtmlAndTex(q.question || q.stem || '').slice(0, 260);
+      const qNum = Number(q?.partIdx || (qIdx + 1));
+      const cleanText = stripHtmlAndTex(q.question || q.stem || '').slice(0, 280);
       const targetPage = await findBestPageForQuestion(pdfDoc, loaded.base64, apiKey, q, qIdx, hintPage);
 
-      // Render THAT EXACT single page as a crisp image so Gemini measures exact 1-to-1 bounding box
-      const pageImg = await renderPdfPageToJpegBase64(pdfDoc, targetPage);
-      const detectPrompt = `Đây là ảnh trang ${targetPage} của đề thi Toán THPT.
-Hãy tìm đúng câu hỏi "${label}" có nội dung: "${cleanText}".
-1. Nếu câu hỏi này KHÔNG có hình vẽ / đồ thị / bảng biến thiên / hình học không gian / sơ đồ minh họa riêng, trả về {"hasFigure":false}.
-2. Nếu câu hỏi này CÓ hình vẽ minh họa, hãy khoanh CHÍNH XÁC tọa độ khung hình vẽ đó theo thang [0..1000] (ymin, xmin, ymax, xmax) trên ĐÚNG bức ảnh trang này:
-- CHỈ lấy phần hình vẽ / đồ thị / bảng biến thiên và các nhãn điểm/trục thuộc hình đó.
-- KHÔNG lấy chữ đề bài, KHÔNG lấy phương án A B C D, KHÔNG lấy hình của câu bên cạnh.
-Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"xmax":900}`;
+      const probePage = async (pageNum, isOverflowCheck) => {
+        const pageImg = await renderPdfPageToJpegBase64(pdfDoc, pageNum);
+        const detectPrompt = `Đây là ảnh trang ${pageNum} của đề thi Toán THPT (có thể bố cục 1 cột hoặc 2 cột).
+Nhiệm vụ: Định vị CHÍNH XÁC hình vẽ minh họa thuộc riêng câu "${label}" (Câu ${qNum}, nội dung: "${cleanText}").${isOverflowCheck ? '\nLưu ý: Đề câu này nằm cuối trang trước, hãy kiểm tra xem hình vẽ của nó có nằm ở phần đầu trang này không.' : ''}
+Quy tắc bắt buộc:
+1. Tìm đúng mốc "Câu ${qNum}" trước, sau đó CHỈ khoanh hình vẽ nằm trong phạm vi của Câu ${qNum} (giữa Câu ${qNum} và Câu ${qNum + 1}). Tuyệt đối KHÔNG lấy hình của câu trước hoặc câu sau.
+2. Nếu câu này KHÔNG có hình vẽ / đồ thị / bảng biến thiên / hình không gian / sơ đồ riêng trên trang này, trả về {"questionFound":false,"hasFigure":false}.
+3. Nếu CÓ hình vẽ, khoanh khung CHÍNH XÁC theo thang chuẩn [0..1000] dạng box_2d = [ymin, xmin, ymax, xmax]:
+   - BAO TRỌN toàn bộ đường nét, mũi tên trục tọa độ và nhãn đỉnh/số (S, A, B, C, D, O, x, y, số trên trục).
+   - KHÔNG cắt dính dòng chữ đề bài phía trên/dưới và KHÔNG dính đáp án A. B. C. D.
+Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymin,xmin,ymax,xmax],"ymin":100,"xmin":100,"ymax":400,"xmax":900}`;
+        const det = await callGeminiImagePhase(apiKey, pageImg.base64, 'image/jpeg', detectPrompt, { deepAnalysis: true });
+        const box = normalizeVisionBbox(det);
+        return { det, box, pageNum };
+      };
 
-      const det = await callGeminiImagePhase(apiKey, pageImg.base64, 'image/jpeg', detectPrompt);
-      if (!det || det.hasFigure === false) return '';
-      const ymin = Number(det.ymin), xmin = Number(det.xmin), ymax = Number(det.ymax), xmax = Number(det.xmax);
-      if ([ymin, xmin, ymax, xmax].some(v => isNaN(v)) || ymax <= ymin + 15 || xmax <= xmin + 15) return '';
-      if (q) q.figure = { hasFigure: true, page: targetPage, ymin, xmin, ymax, xmax };
-      return await stitchPdfSegments(pdfDoc, [{ page: targetPage, ymin, xmin, ymax, xmax }], 3.5, true);
+      let found = await probePage(targetPage, false);
+      // Cross-page spillover check: if question stem is at bottom of targetPage and figure spilled to top of targetPage + 1
+      if (!found.box && targetPage < pdfDoc.numPages) {
+        const nextCheck = await probePage(targetPage + 1, true);
+        if (nextCheck.box) found = nextCheck;
+      }
+      if (!found.box) return '';
+      const { ymin, xmin, ymax, xmax } = found.box;
+      if (q) q.figure = { hasFigure: true, page: found.pageNum, ymin, xmin, ymax, xmax, model: found.det?._usedModel || '' };
+      return await stitchPdfSegments(pdfDoc, [{ page: found.pageNum, ymin, xmin, ymax, xmax }], 3.5, true);
     }
 
     // =========================================================================
@@ -2440,16 +2592,24 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       });
     }
 
+    function sanitizeSvgMarkup(svgStr) {
+      return String(svgStr || '')
+        .replace(/<(script|iframe|object|embed|foreignObject)\b[\s\S]*?<\/\1>/gi, '')
+        .replace(/<(script|iframe|object|embed|foreignObject)\b[^>]*\/?>/gi, '')
+        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/(?:xlink:)?href\s*=\s*(?:"\s*(?:javascript:|data:text\/html)[^"]*"|'\s*(?:javascript:|data:text\/html)[^']*')/gi, '');
+    }
+
     function renderFigureBlock(fig, caption) {
       const resolved = resolveFigureSource(fig);
       if (!resolved) return '';
       const isSvg = resolved.trim().startsWith('<svg');
       const inner = isSvg
-        ? resolved
+        ? sanitizeSvgMarkup(resolved)
         : `<img src="${resolved}" alt="${escapeHtml(caption || 'Hình minh họa')}" class="pdf-exact-img max-w-full h-auto mx-auto rounded-lg transition-all duration-200" />`;
       return `
         <div class="tme-fig-box my-3 flex items-start gap-2 sm:gap-2.5 max-w-full" data-fig-zoom="1">
-          <div class="tme-fig-viewport flex-1 min-w-0 rounded-2xl border border-sky-200/90 dark:border-slate-700 bg-white dark:bg-slate-900/90 p-3 sm:p-4 overflow-auto text-center shadow-[0_1px_3px_rgba(14,165,233,0.06)]">
+          <div class="tme-fig-viewport flex-1 min-w-0 rounded-2xl border border-sky-200/90 dark:border-slate-500 bg-white dark:bg-slate-50 text-slate-900 p-3 sm:p-4 overflow-auto text-center shadow-[0_1px_3px_rgba(14,165,233,0.06)]">
             <div class="tme-fig-stage js-fig-quick-toggle cursor-zoom-in inline-flex items-center justify-center max-w-full" title="Bấm vào hình để phóng to / thu về tại chỗ">${inner}</div>
           </div>
           <div class="tme-fig-tools shrink-0 flex flex-col items-center gap-1.5 p-1.5 rounded-xl border border-sky-200/90 dark:border-slate-700 bg-sky-50/70 dark:bg-slate-800/80 shadow-sm">
@@ -2871,8 +3031,14 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       return ordered;
     }
 
+    window.__tmeOrientationGraceUntil = 0;
+    const __markOrientationGrace = () => { window.__tmeOrientationGraceUntil = Date.now() + 1200; };
+    window.addEventListener('orientationchange', __markOrientationGrace, { passive: true });
+    window.addEventListener('resize', __markOrientationGrace, { passive: true });
+
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden || state.activeView !== 'exam' || !state.examState || !state.examState.started || state.examState.submitted) return;
+      if (Date.now() < (window.__tmeOrientationGraceUntil || 0)) return;
       const es = state.examState;
       const mode = getEffectiveAntiCheatMode();
       es.tabSwitches = (es.tabSwitches || 0) + 1;
@@ -3517,11 +3683,15 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
                 </svg>
               </button>
               <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <h1 class="text-xl sm:text-2xl font-black tracking-tight">TECHMATH EDU — TOÁN THPT 2027</h1>
-                  <span class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-extrabold">GDPT 2018</span>
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <h1 class="text-lg sm:text-2xl font-black tracking-tight leading-snug">
+                    <span>TECHMATH EDU</span><span class="hidden sm:inline mx-1.5 opacity-60" aria-hidden="true">—</span><span class="block sm:inline text-sky-200 sm:text-white text-sm sm:text-2xl font-extrabold sm:font-black">TOÁN THPT 2027</span>
+                  </h1>
+                  <span class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[11px] font-extrabold shrink-0">GDPT 2018</span>
                 </div>
-                <p class="text-xs sm:text-sm text-indigo-100/90 mt-0.5">Bài giảng, Luyện tập và Thi thử 2027 — www.techmathedu.com</p>
+                <p class="text-xs sm:text-sm text-indigo-100/90 mt-1 leading-relaxed">
+                  <span>Bài giảng, Luyện tập và Thi thử 2027</span><span class="hidden sm:inline mx-1.5 opacity-60" aria-hidden="true">—</span><span class="block sm:inline text-sky-200 font-semibold">www.techmathedu.com</span>
+                </p>
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -4627,16 +4797,31 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       return 'Kiến thức Toán tổng hợp';
     }
 
+    function normalizeCognitiveLevel(q) {
+      const raw = String((q && q.level) || '').toUpperCase().trim();
+      if (raw === 'NB' || raw.includes('NHẬN BIẾT')) return 'NB';
+      if (raw === 'TH' || raw.includes('THÔNG HIỂU')) return 'TH';
+      if (raw === 'VDC' || raw.includes('VẬN DỤNG CAO')) return 'VDC';
+      if (raw === 'VD' || raw.includes('VẬN DỤNG')) return 'VD';
+      if (Number(q && q.part) === 3) return 'VD';
+      if (Number(q && q.part) === 2) return 'TH';
+      return 'NB';
+    }
+
     function buildStudentDiagnosticReport(questions, answers, cheated, bd, score) {
       const topicMap = {};
+      const levelStats = { NB: { ok: 0, total: 0 }, TH: { ok: 0, total: 0 }, VD: { ok: 0, total: 0 }, VDC: { ok: 0, total: 0 } };
       const wrongDetails = [];
       (questions || []).forEach((q, i) => {
         const topic = detectMathTopicTag(q);
+        const lv = normalizeCognitiveLevel(q);
         if (!topicMap[topic]) topicMap[topic] = { topic, correct: 0, total: 0 };
         topicMap[topic].total++;
+        levelStats[lv].total++;
         const ok = !cheated && isQuestionCorrect(q, answers[i]);
         if (ok) {
           topicMap[topic].correct++;
+          levelStats[lv].ok++;
         } else {
           const pLbl = q.part ? `Câu ${q.partIdx} (Phần ${q.part === 1 ? 'I' : q.part === 2 ? 'II' : 'III'})` : `Câu ${i + 1}`;
           const rawAns = formatQuestionStudentAnswer(q, answers[i]);
@@ -4693,6 +4878,7 @@ Trả về JSON duy nhất: {"hasFigure":true,"ymin":100,"xmin":100,"ymax":400,"
       }
 
       return {
+        levelStats,
         topicStats,
         weakTopics,
         wrongDetails,
@@ -5987,35 +6173,71 @@ ${tikz}
 Nếu đây là đồ thị hàm số 2D đơn giản có thể biểu diễn bằng công thức JS, bạn có thể trả về "graphSpec" (hoặc để null và trả về "svg" trực tiếp).
 Trả về JSON duy nhất: {"graphSpec": null, "svg": "<svg viewBox=\\"0 0 380 280\\" xmlns=\\"http://www.w3.org/2000/svg\\" class=\\"w-full max-w-[360px] h-auto mx-auto block\\">...</svg>"}`;
 
-      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      const models = await discoverActiveGeminiModels(apiKey, { mode: 'deep' });
       let lastErr = null;
-      for (const model of models) {
+      const invokeTikzModel = async (model, useThinking, useJsonMode) => {
+        const ctrl = new AbortController();
+        const tOut = setTimeout(() => ctrl.abort(), 45000);
         try {
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: ctrl.signal,
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+              generationConfig: buildGeminiGenConfig(model, { deepAnalysis: true, useThinking, jsonMode: useJsonMode, temperature: 0.1 })
             })
           });
+          const data = await resp.json().catch(() => ({}));
+          return { resp, data };
+        } finally {
+          clearTimeout(tOut);
+        }
+      };
+
+      for (const model of models) {
+        try {
+          let { resp, data } = await invokeTikzModel(model, true, true);
+          if (!resp.ok && resp.status === 400) {
+            const errMsg = data?.error?.message || '';
+            if (/thinking|responseMimeType|json/i.test(errMsg)) {
+              ({ resp, data } = await invokeTikzModel(model, false, !/responseMimeType|json/i.test(errMsg)));
+            }
+          }
           if (!resp.ok) {
-            const errTxt = await resp.text();
-            throw new Error(`HTTP ${resp.status}: ${errTxt.slice(0, 120)}`);
+            const msg = data?.error?.message || `HTTP ${resp.status}`;
+            if (/API_KEY_INVALID|API key not valid/i.test(msg)) {
+              throw new Error('Gemini API Key không hợp lệ — vui lòng kiểm tra lại mã AIzaSy');
+            }
+            throw new Error(`${model}: ${msg}`);
           }
-          const data = await resp.json();
-          const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-          const parsed = JSON.parse(rawText.replace(/^```json\s*|\s*```$/g, '').trim());
-          let svg = String(parsed?.svg || '').trim();
+          const rawText = extractGeminiAnswerText(data);
+          if (!rawText) throw new Error(`${model}: Không nhận được phản hồi`);
+          let svg = '';
           let savedMathSpec = null;
-          if (parsed && parsed.graphSpec && parsed.graphSpec.expr && typeof renderExactMathGraphSvg === 'function') {
-            const exact = renderExactMathGraphSvg(parsed.graphSpec);
-            if (exact) { svg = exact; savedMathSpec = { kind: 'graph2d', spec: parsed.graphSpec }; }
+          let parsed = null;
+          try {
+            parsed = safeParseGeminiJson(rawText);
+          } catch (_) {
+            parsed = null;
           }
-          if (!svg.includes('<svg') || !svg.includes('</svg>')) throw new Error('AI chưa trả về SVG hợp lệ');
-          const cleanSvg = svg.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '');
+          if (parsed && typeof parsed === 'object') {
+            svg = String(parsed.svg || '').trim();
+            if (parsed.graphSpec && parsed.graphSpec.expr && typeof renderExactMathGraphSvg === 'function') {
+              const exact = renderExactMathGraphSvg(parsed.graphSpec);
+              if (exact) { svg = exact; savedMathSpec = { kind: 'graph2d', spec: parsed.graphSpec }; }
+            }
+          }
+          // Direct <svg> fallback if JSON had unescaped quotes/backslashes
+          if (!svg.includes('<svg') || !svg.includes('</svg>')) {
+            const mSvg = rawText.match(/<svg[\s\S]*?<\/svg>/i);
+            if (mSvg) svg = mSvg[0].replace(/\\"/g, '"').replace(/\\n/g, '\n');
+          }
+          if (!svg.includes('<svg') || !svg.includes('</svg>')) throw new Error(`${model}: AI chưa trả về SVG hợp lệ`);
+          const cleanSvg = sanitizeSvgMarkup(svg);
           return { svg: cleanSvg, savedMathSpec, model };
         } catch (e) {
+          if (/API_KEY_INVALID|API key not valid|không hợp lệ/i.test(e.message)) throw e;
           lastErr = e;
         }
       }
@@ -6377,6 +6599,7 @@ Trả về JSON duy nhất: {"graphSpec": null, "svg": "<svg viewBox=\\"0 0 380 
         weakTopicsText: diagnostic.weakTopicsText,
         wrongSummaryText: diagnostic.wrongSummaryText,
         teacherComment: diagnostic.teacherComment,
+        levelStats: diagnostic.levelStats,
         diagnostic,
         qCols
       };
@@ -8329,6 +8552,7 @@ function renderAdminView() {
                 <button id="btnExportTex" type="button" class="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition">LaTeX (.tex)</button>
                 <button id="btnExportWordAdmin" type="button" class="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition">Word (.doc)</button>
                 <button id="btnExportExcelAdmin" type="button" class="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition">Excel 4 Sheet</button>
+                <button id="btnCopyExamInvite" type="button" class="h-7 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold whitespace-nowrap shrink-0 transition">Chép link phòng thi</button>
                 <button id="btnExportStandaloneHtml" type="button" class="h-7 px-2.5 rounded-md bg-indigo-500 hover:bg-indigo-400 text-white text-[11px] font-bold whitespace-nowrap shrink-0 transition">HTML GitHub</button>
               </div>
             </div>
@@ -8345,6 +8569,7 @@ function renderAdminView() {
               <div class="flex flex-wrap items-center gap-2">
                 <button id="btnSyncCloudResults" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">Đồng bộ Sheets</button>
                 <button id="btnExportExcelScoresTab" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-extrabold">Xuất Excel 4 Sheet</button>
+                ${state.results.length ? `<button id="btnCopyClassReportZalo" type="button" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold shadow-sm">Chép báo cáo lớp (Zalo)</button>` : ''}
                 ${state.results.length ? `<button id="btnClearResultsAdmin" type="button" class="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-xs font-bold transition">Xóa bảng điểm</button>` : ''}
                 ${state.adminRole === 'owner' ? `<button id="btnResetDefaultPortal" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs font-bold">Khôi phục gốc</button>` : ''}
               </div>
@@ -8430,6 +8655,27 @@ function renderAdminView() {
                     <div class="text-sm font-black text-rose-700 dark:text-rose-300 mt-1">${tCnt} Đạt — ${yCnt} Không đạt</div>
                   </div>
                 </div>
+                ${(() => {
+                  const sortedSc = scArr.slice().sort((a, b) => a - b);
+                  const minSc = sortedSc.length ? sortedSc[0] : 0;
+                  const maxSc = sortedSc.length ? sortedSc[sortedSc.length - 1] : 0;
+                  const mid = Math.floor(sortedSc.length / 2);
+                  const medSc = sortedSc.length ? (sortedSc.length % 2 ? sortedSc[mid] : (sortedSc[mid - 1] + sortedSc[mid]) / 2) : 0;
+                  const passPct = filtered.length ? ((gCnt + kCnt + tCnt) * 100) / filtered.length : 0;
+                  const meanNum = filtered.length ? scArr.reduce((a, b) => a + b, 0) / filtered.length : 0;
+                  const sdNum = filtered.length ? Math.sqrt(scArr.reduce((acc, v) => acc + Math.pow(v - meanNum, 2), 0) / filtered.length) : 0;
+                  return `<div class="flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-600 dark:text-slate-300 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80">
+                    <span>Cao nhất: <b class="text-emerald-700 dark:text-emerald-300">${fmtVnNum(maxSc, 2)}đ</b></span>
+                    <span class="text-slate-300 dark:text-slate-600">|</span>
+                    <span>Thấp nhất: <b class="text-rose-600 dark:text-rose-400">${fmtVnNum(minSc, 2)}đ</b></span>
+                    <span class="text-slate-300 dark:text-slate-600">|</span>
+                    <span>Trung vị: <b class="text-indigo-700 dark:text-indigo-300">${fmtVnNum(medSc, 2)}đ</b></span>
+                    <span class="text-slate-300 dark:text-slate-600">|</span>
+                    <span>Độ lệch chuẩn: <b>${fmtVnNum(sdNum, 2)}</b></span>
+                    <span class="text-slate-300 dark:text-slate-600">|</span>
+                    <span>Tỷ lệ đạt (≥5,00đ): <b class="text-emerald-700 dark:text-emerald-300">${fmtVnNum(passPct, 1)}%</b></span>
+                  </div>`;
+                })()}
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40">
                     <div class="text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-1">Phổ điểm 4 mức (TT 22/2021)</div>
@@ -8443,6 +8689,52 @@ function renderAdminView() {
                     }).join('') : '<div class="text-xs text-slate-400 italic py-6 text-center">Chưa ghi nhận câu làm sai nào trong tập lọc hiện tại</div>'}
                   </div>
                 </div>
+                ${(() => {
+                  const lvAgg = { NB: { ok: 0, total: 0, name: 'Nhận biết (NB)', color: 'bg-emerald-500' }, TH: { ok: 0, total: 0, name: 'Thông hiểu (TH)', color: 'bg-sky-500' }, VD: { ok: 0, total: 0, name: 'Vận dụng (VD)', color: 'bg-amber-500' }, VDC: { ok: 0, total: 0, name: 'Vận dụng cao (VDC)', color: 'bg-violet-500' } };
+                  filtered.forEach(({ r }) => {
+                    const ls = r.levelStats || (r.diagnostic && r.diagnostic.levelStats);
+                    if (ls) {
+                      ['NB', 'TH', 'VD', 'VDC'].forEach(k => {
+                        if (ls[k]) { lvAgg[k].ok += Number(ls[k].ok || 0); lvAgg[k].total += Number(ls[k].total || 0); }
+                      });
+                    } else if (Array.isArray(r.qCols) && r.qCols.length) {
+                      r.qCols.forEach((c, idx) => {
+                        const k = idx < 8 ? 'NB' : (idx < 16 ? 'TH' : (idx < 20 ? 'VD' : 'VDC'));
+                        lvAgg[k].total++;
+                        if (String(c || '').includes('(Đ)')) lvAgg[k].ok++;
+                      });
+                    }
+                  });
+                  const activeLvs = ['NB', 'TH', 'VD', 'VDC'].map(k => ({ key: k, ...lvAgg[k], pct: lvAgg[k].total ? (lvAgg[k].ok * 100) / lvAgg[k].total : -1 })).filter(x => x.total > 0);
+                  const weakest = activeLvs.slice().sort((a, b) => a.pct - b.pct)[0];
+                  const focusHint = weakest
+                    ? (weakest.pct < 65
+                      ? `Trọng tâm chữa bài lớp: tỷ lệ đúng nhóm ${weakest.name} còn thấp (${fmtVnNum(weakest.pct, 1)}%) — nên dành 15 phút đầu giờ chữa kỹ các dạng ${weakest.key}${topMissed.length ? ' và ' + topMissed.slice(0, 3).map(x => x[0]).join(', ') : ''}.`
+                      : `Nền tảng kiến thức cả lớp tương đối đồng đều (nhóm thấp nhất ${weakest.name} đạt ${fmtVnNum(weakest.pct, 1)}%) — có thể tăng cường bài luyện phân hóa VD/VDC.`)
+                    : 'Chưa đủ dữ liệu mức độ nhận thức — hệ thống sẽ tự tổng hợp ngay khi học sinh nộp bài.';
+                  return `
+                  <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">Tỷ lệ đúng theo mức độ nhận thức (NB / TH / VD / VDC)</span>
+                      <span class="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">Phân tích tự động cả lớp</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      ${['NB', 'TH', 'VD', 'VDC'].map(k => {
+                        const it = lvAgg[k];
+                        const pct = it.total ? (it.ok * 100) / it.total : 0;
+                        return `<div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-1">
+                          <div class="flex items-center justify-between text-[11px] font-bold">
+                            <span class="text-slate-700 dark:text-slate-200">${it.name}</span>
+                            <span class="text-slate-900 dark:text-white">${it.total ? fmtVnNum(pct, 1) + '%' : '—'}</span>
+                          </div>
+                          <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div class="h-full ${it.color} rounded-full" style="width:${it.total ? Math.round(pct) : 0}%"></div></div>
+                          <div class="text-[10px] text-slate-500">${it.ok}/${it.total} lượt đúng</div>
+                        </div>`;
+                      }).join('')}
+                    </div>
+                    <div class="text-[11px] font-semibold text-slate-700 dark:text-slate-200 px-3 py-2 rounded-lg bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/70">${focusHint}</div>
+                  </div>`;
+                })()}
                 <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
                   <table class="w-full text-xs text-left border-collapse">
                     <thead>
@@ -8747,9 +9039,20 @@ function renderAdminView() {
                   <span class="text-[10px] font-semibold text-slate-400">Mở/thu gọn</span>
                 </summary>
                 <div class="px-3 pb-3 pt-1 space-y-2 border-t border-slate-200/80 dark:border-slate-700/80">
-                  <div>
-                    <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Gemini API Key (tự ẩn khi xuất HTML học sinh)</label>
-                    <input id="inpGeminiKey" type="password" value="${escapeHtml(state.settings.geminiApiKey || '')}" placeholder="Dán mã AIzaSy..." class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono" />
+                  <div class="space-y-1.5">
+                    <label class="block text-[10px] font-bold text-slate-500">Gemini API Key (tự ẩn khi xuất HTML học sinh)</label>
+                    <div class="flex items-center gap-1.5">
+                      <input id="inpGeminiKey" type="password" value="${escapeHtml(state.settings.geminiApiKey || '')}" placeholder="Dán mã AIzaSy..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono" />
+                      <button id="btnCheckGeminiModels" type="button" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shrink-0">Khớp Model</button>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <select id="selGeminiModel" class="flex-1 min-w-0 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold">
+                        <option value="auto" ${(!state.settings.geminiModel || state.settings.geminiModel === 'auto') ? 'selected' : ''}>Tự động khớp bản cao nhất (Neon / Chuyên sâu)</option>
+                        ${(window.__tmeModelCache && window.__tmeModelCache.models || []).map(m => `<option value="${escapeHtml(m)}" ${state.settings.geminiModel === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
+                        ${(state.settings.geminiModel && state.settings.geminiModel !== 'auto' && !(window.__tmeModelCache && window.__tmeModelCache.models || []).includes(state.settings.geminiModel)) ? `<option value="${escapeHtml(state.settings.geminiModel)}" selected>${escapeHtml(state.settings.geminiModel)}</option>` : ''}
+                      </select>
+                    </div>
+                    <div id="geminiModelStatus" class="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">${(window.__tmeModelCache && window.__tmeModelCache.models && window.__tmeModelCache.models.length) ? 'Đã khớp tài khoản: ' + escapeHtml(window.__tmeModelCache.models.slice(0, 3).join(', ')) : 'Tự động dò đúng phiên bản API đang mở trên tài khoản (Neon / Pro / Flash)'}</div>
                   </div>
                   <div>
                     <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Apps Script Webhook (/exec)</label>
@@ -9304,8 +9607,20 @@ function renderAdminView() {
         else if (state.activeView === 'matrix_public') body = renderPublicMatrixView();
         else if (state.activeView === 'admin') body = renderAdminView();
         content = (state.activeView === 'admin' ? '' : renderTopHero()) + body + `
-          <footer class="py-5 text-center text-xs text-slate-400 border-t border-slate-200/70 dark:border-slate-800/80 mt-auto">
-            TechMath Edu — Toán học và Giáo dục số — Triết lý T.E.C.H.M — www.techmathedu.com — Zalo: 0789 36 39 36
+          <footer class="py-5 px-4 text-center text-xs text-slate-500 dark:text-slate-400 border-t border-slate-200/70 dark:border-slate-800/80 mt-auto">
+            <div class="max-w-5xl mx-auto flex flex-col sm:flex-row sm:flex-wrap items-center justify-center gap-y-1.5 gap-x-2 leading-relaxed">
+              <span class="font-bold text-slate-600 dark:text-slate-300">TechMath Edu</span>
+              <span class="hidden sm:inline text-slate-300 dark:text-slate-600" aria-hidden="true">—</span>
+              <span>Toán học và Giáo dục số</span>
+              <span class="hidden sm:inline text-slate-300 dark:text-slate-600" aria-hidden="true">—</span>
+              <span>Triết lý T.E.C.H.M</span>
+              <span class="hidden sm:inline text-slate-300 dark:text-slate-600" aria-hidden="true">—</span>
+              <span class="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
+                <span class="font-semibold text-sky-700 dark:text-sky-400">www.techmathedu.com</span>
+                <span class="text-slate-300 dark:text-slate-600" aria-hidden="true">|</span>
+                <span class="font-semibold whitespace-nowrap">Zalo: 0789 36 39 36</span>
+              </span>
+            </div>
           </footer>
         `;
       }
@@ -9524,9 +9839,12 @@ function renderAdminView() {
       if (inpSearch) inpSearch.addEventListener('input', (e) => {
         state.searchQuery = e.target.value;
         const pos = e.target.selectionStart;
-        renderApp();
-        const refreshed = document.getElementById('inpPortalSearch');
-        if (refreshed) { refreshed.focus(); refreshed.setSelectionRange(pos, pos); }
+        clearTimeout(window.__tmeHubSearchTimer);
+        window.__tmeHubSearchTimer = setTimeout(() => {
+          renderApp();
+          const refreshed = document.getElementById('inpPortalSearch');
+          if (refreshed) { refreshed.focus(); refreshed.setSelectionRange(pos, pos); }
+        }, 150);
       });
 
       document.querySelectorAll('.js-toggle-chapter').forEach(btn => {
@@ -10057,6 +10375,33 @@ function renderAdminView() {
           else exportQuestionBankExStyTex(tgt.getQuestions());
         });
       }
+      document.getElementById('btnCopyExamInvite')?.addEventListener('click', async () => {
+        const tgt = getAdminTargetObject(state.adminSelectedTarget);
+        const title = tgt && tgt.isMock ? (tgt.exam.title || 'Đề thi thử Toán THPT 2027') : (tgt && tgt.lesson ? tgt.lesson.title : 'Cổng luyện thi Toán THPT 2027');
+        const code = tgt && tgt.isMock && tgt.exam.examCode ? `Mã đề ${tgt.exam.examCode}` : 'Bài luyện tập';
+        const dur = tgt && tgt.isMock ? (tgt.exam.durationMinutes || 90) : 45;
+        const qCnt = tgt && tgt.getQuestions ? tgt.getQuestions().length : 22;
+        const url = (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.href)) ? window.location.href : 'https://www.techmathedu.com';
+        const msg = [
+          `THÔNG BÁO VÀO PHÒNG THI TRỰC TUYẾN — TECHMATHEDU 2027`,
+          `- Nội dung: ${title} (${code})`,
+          `- Cấu trúc: ${qCnt} câu hỏi | Thời gian: ${dur} phút`,
+          `- Link làm bài: ${url}`,
+          `Lưu ý: Học sinh nhập đúng Họ tên, Lớp trước khi bấm Bắt đầu làm bài.`
+        ].join('\n');
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(msg);
+          else {
+            const ta = document.createElement('textarea');
+            ta.value = msg; ta.style.position = 'fixed'; ta.style.opacity = '0';
+            document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+          }
+          showToast('Đã sao chép thông tin & link phòng thi — dán gửi ngay cho lớp!', 'success');
+        } catch (err) {
+          showToast('Không thể sao chép tự động — vui lòng thử lại', 'warning');
+        }
+      });
+
       const btnHtmlNonStudio = document.getElementById('btnExportStandaloneHtml');
       if (btnHtmlNonStudio && state.adminSubTab !== 'studio') {
         btnHtmlNonStudio.addEventListener('click', () => {
@@ -10251,7 +10596,7 @@ function renderAdminView() {
           state.bankFilterQuery = e.target.value;
           state.bankPage = 1;
           if (bankSearchTimer) clearTimeout(bankSearchTimer);
-          bankSearchTimer = setTimeout(refreshBankListPartial, 120);
+          bankSearchTimer = setTimeout(refreshBankListPartial, 150);
         });
 
         const btnIssues = document.getElementById('btnToggleBankIssues');
@@ -11183,9 +11528,12 @@ function renderAdminView() {
       if (inpFiltRes) inpFiltRes.addEventListener('input', e => {
         state.adminResultQuery = e.target.value;
         const pos = e.target.selectionStart;
-        renderApp();
-        const rf = document.getElementById('inpFilterResultsAdmin');
-        if (rf) { rf.focus(); rf.setSelectionRange(pos, pos); }
+        clearTimeout(window.__tmeResSearchTimer);
+        window.__tmeResSearchTimer = setTimeout(() => {
+          renderApp();
+          const rf = document.getElementById('inpFilterResultsAdmin');
+          if (rf) { rf.focus(); rf.setSelectionRange(pos, pos); }
+        }, 150);
       });
 
       const idbStatus = document.getElementById('pdfIdbStatus');
@@ -11331,8 +11679,33 @@ function renderAdminView() {
       document.getElementById('selAdminQuestion')?.addEventListener('change', (e) => { state.adminSelectedQIdx = Number(e.target.value); renderApp(); });
       document.getElementById('inpGeminiKey')?.addEventListener('change', (e) => {
         state.settings.geminiApiKey = e.target.value.trim();
+        window.__tmeModelCache = { key: '', ts: 0, models: [] };
         safeSet(STORAGE_KEYS.SETTINGS, state.settings);
-        showToast('Đã lưu Gemini API Key vào trình duyệt giáo viên', 'success');
+        showToast('Đã lưu Gemini API Key — bấm "Khớp Model" để đồng bộ phiên bản API của tài khoản', 'success');
+      });
+
+      document.getElementById('selGeminiModel')?.addEventListener('change', (e) => {
+        state.settings.geminiModel = e.target.value || 'auto';
+        safeSet(STORAGE_KEYS.SETTINGS, state.settings);
+        showToast(state.settings.geminiModel === 'auto' ? 'Đã bật chế độ Tự động khớp Model cao nhất (Neon / Chuyên sâu)' : `Đã khóa model ưu tiên: ${state.settings.geminiModel}`, 'success');
+      });
+
+      document.getElementById('btnCheckGeminiModels')?.addEventListener('click', async () => {
+        const apiKey = ((document.getElementById('inpGeminiKey')?.value || '') || state.settings.geminiApiKey || '').trim();
+        if (!apiKey) { showToast('Vui lòng dán Gemini API Key trước', 'warning'); return; }
+        state.settings.geminiApiKey = apiKey;
+        safeSet(STORAGE_KEYS.SETTINGS, state.settings);
+        const stEl = document.getElementById('geminiModelStatus');
+        if (stEl) stEl.textContent = 'Đang quét danh sách model mở trên tài khoản...';
+        const models = await discoverActiveGeminiModels(apiKey, { mode: 'deep', forceRefresh: true });
+        const realFound = (window.__tmeModelCache && window.__tmeModelCache.key === apiKey) ? window.__tmeModelCache.models : [];
+        if (realFound.length) {
+          showToast(`Đã khớp ${realFound.length} model API tài khoản! Ưu tiên số 1: ${models[0]}`, 'success');
+          renderApp();
+        } else {
+          if (stEl) stEl.textContent = 'Không quét được danh sách model (kiểm tra lại API Key hoặc mạng).';
+          showToast('Không lấy được danh sách model từ Gemini API — kiểm tra lại mã AIzaSy', 'error');
+        }
       });
 
       const inpWh = document.getElementById('inpWebhookUrl');
@@ -11799,18 +12172,22 @@ Chỉ trả về JSON thuần.`;
         const apiKey = ((document.getElementById('inpGeminiKey')?.value || '') || state.settings.geminiApiKey || '').trim();
         if (!apiKey) { showToast('Cần nhập Gemini API Key', 'warning'); return; }
         const figRegex = /hình\s*vẽ|đồ\s*thị|bảng\s*biến\s*thiên|hình\s*bên|hình\s*dưới|bảng\s*sau|biểu\s*đồ|sơ\s*đồ/i;
-        const missingIdxs = qs.map((q, i) => (!q.image && figRegex.test(q.question || q.stem || '')) ? i : -1).filter(i => i >= 0);
-        if (!missingIdxs.length) { showToast('Tất cả các câu có từ khóa hình vẽ đều đã có ảnh!', 'success'); return; }
-        showToast(`Đang định vị từng trang và cắt 300 DPI cho ${missingIdxs.length} câu...`, 'info');
+        const missingIdxs = qs.map((q, i) => (!q.image && (q?.figure?.hasFigure || figRegex.test(q.question || q.stem || ''))) ? i : -1).filter(i => i >= 0);
+        if (!missingIdxs.length) { showToast('Tất cả các câu có hình vẽ đều đã có ảnh!', 'success'); return; }
+        tmeProgressStart('Cắt bù hình vẽ 300 DPI chính xác từng câu', `Đang xử lý 0/${missingIdxs.length} câu...`, 'Tự động dò đúng trang + bám mực không mất nhãn');
         let okCount = 0;
-        for (const i of missingIdxs) {
+        for (let k = 0; k < missingIdxs.length; k++) {
+          const i = missingIdxs[k];
+          const lbl = formatQuestionPdfLabel(qs[i], i);
+          tmeProgressUpdate(Math.round(((k + 0.3) / missingIdxs.length) * 90) + 5, `Đang định vị & cắt (${k + 1}/${missingIdxs.length}): ${lbl}...`, 'Chế độ Vision chuyên sâu');
           try {
             const png = await detectExactFigureForQuestion(loaded, apiKey, qs[i], i, qs[i]?.figure?.page || 0);
-            if (png) { setAdminTargetQuestionImage(target, i, png); okCount++; }
-          } catch (err) { console.warn("[TechMathEdu]", err && err.message ? err.message : err); }
+            if (png) { setAdminTargetQuestionImage(target, i, png); okCount++; safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData); }
+          } catch (err) { console.warn("[TechMathEdu]", lbl, err && err.message ? err.message : err); }
         }
         safeSet(STORAGE_KEYS.PORTAL_DATA, state.portalData);
-        showToast(`Đã cắt chuẩn ${okCount}/${missingIdxs.length} hình 300 DPI theo đúng từng câu!`, 'success');
+        tmeProgressDone(`Đã cắt chuẩn ${okCount}/${missingIdxs.length} hình 300 DPI`, 'Khớp đúng từng câu và trang PDF');
+        showToast(`Đã cắt chuẩn ${okCount}/${missingIdxs.length} hình 300 DPI theo đúng từng câu!`, okCount ? 'success' : 'warning');
         renderApp();
       });
 
@@ -12132,19 +12509,36 @@ Chỉ trả về JSON thuần.`;
         const cleanTxt = stripHtmlAndTex(qObj.question || qObj.stem || '').slice(0, 280);
         let srcBase64 = '', srcMime = 'image/jpeg';
         const existingRaster = qObj.imageRaster || (String(qObj.image || '').startsWith('data:image') ? qObj.image : '');
-        if (!existingRaster && (!loaded || !loaded.pdfDoc) && qObj && qObj.tikzCode) {
-          if (manageProgress) tmeProgressUpdate(40, 'Đang chuyển mã TikZ có sẵn sang hình SVG vector...', lbl);
-          const aiRes = await convertTikzCodeToSvgWithAI(apiKey, qObj, lbl, refineNote);
-          setAdminTargetQuestionImage(target, idx, aiRes.svg);
-          const refQ = getAdminTargetQuestionRef(target, idx);
-          const tikzCheck = validateTikzCode(qObj.tikzCode);
-          if (refQ) {
-            if (aiRes.savedMathSpec) refQ.mathSpec = aiRes.savedMathSpec;
-            refQ.aiModelUsed = `${aiRes.model} (TikZ → SVG)`;
-            refQ.tikzValidation = tikzCheck;
+        if (!existingRaster && qObj && qObj.tikzCode && String(qObj.tikzCode).trim()) {
+          if (manageProgress) tmeProgressUpdate(38, 'Đang chuyển mã TikZ sang hình SVG vector bằng Gemini Chuyên sâu...', lbl);
+          try {
+            const aiRes = await convertTikzCodeToSvgWithAI(apiKey, qObj, lbl, refineNote);
+            setAdminTargetQuestionImage(target, idx, aiRes.svg);
+            const refQ = getAdminTargetQuestionRef(target, idx);
+            const tikzCheck = validateTikzCode(qObj.tikzCode);
+            if (refQ) {
+              if (aiRes.savedMathSpec) refQ.mathSpec = aiRes.savedMathSpec;
+              refQ.aiModelUsed = `${aiRes.model} (TikZ → SVG)`;
+              refQ.tikzValidation = tikzCheck;
+            }
+            if (manageProgress) tmeProgressDone(`Đã chuyển TikZ → SVG cho ${lbl}`, `Mô hình: ${aiRes.model}`);
+            return { lbl, hasTikz: true, tikzCheck };
+          } catch (aiErr) {
+            const localSvg = renderTikzLocallyToSvg(qObj.tikzCode);
+            if (localSvg && !refineNote) {
+              setAdminTargetQuestionImage(target, idx, localSvg);
+              const refQ = getAdminTargetQuestionRef(target, idx);
+              const tikzCheck = validateTikzCode(qObj.tikzCode);
+              if (refQ) {
+                refQ.aiModelUsed = 'TikZ Local Vector (Dự phòng)';
+                refQ.tikzValidation = tikzCheck;
+              }
+              if (manageProgress) tmeProgressDone(`Đã dựng SVG cục bộ cho ${lbl}`, 'Dự phòng khi AI bận');
+              return { lbl, hasTikz: true, tikzCheck };
+            }
+            if (manageProgress) tmeProgressError(`Lỗi chuyển TikZ → SVG (${lbl})`, aiErr.message || 'Kiểm tra lại API Key');
+            throw aiErr;
           }
-          if (manageProgress) tmeProgressDone(`Đã chuyển TikZ → SVG cho ${lbl}`, `Mô hình: ${aiRes.model}`);
-          return { lbl, hasTikz: true, tikzCheck };
         }
         if (existingRaster) {
           srcBase64 = existingRaster.split(',')[1];
@@ -12212,7 +12606,7 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
             }
           }
           if (!rawSvg.includes('<svg') || !rawSvg.includes('</svg>')) throw new Error('Chưa nhận được mã SVG hợp lệ');
-          const cleanSvg = rawSvg.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '');
+          const cleanSvg = sanitizeSvgMarkup(rawSvg);
           setAdminTargetQuestionImage(target, idx, cleanSvg);
           const refQ = getAdminTargetQuestionRef(target, idx);
           let tikzCheck = { ok: false, warnings: ['Không có mã TikZ'], tag: 'tikz' };
@@ -12715,6 +13109,55 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
       document.getElementById('btnExportExcelAdmin')?.addEventListener('click', exportResultsExcel3Sheets);
       const btnExTab = document.getElementById('btnExportExcelScoresTab');
       if (btnExTab) btnExTab.addEventListener('click', exportResultsExcel3Sheets);
+      document.getElementById('btnCopyClassReportZalo')?.addEventListener('click', async () => {
+        const filterExam = state.adminResultExamFilter || '';
+        const q = (state.adminResultQuery || '').toLowerCase();
+        const rows = (state.results || []).filter(r => {
+          if (filterExam && String(r.examCode || r.lesson || '').trim() !== filterExam) return false;
+          if (q && !`${r.student} ${r.cls} ${r.examCode} ${r.lesson}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        if (!rows.length) { showToast('Không có dữ liệu điểm trong tập lọc hiện tại', 'warning'); return; }
+        const sc = rows.map(r => Number(r.score || 0)).sort((a, b) => a - b);
+        const n = rows.length;
+        const mean = sc.reduce((a, b) => a + b, 0) / n;
+        const med = n % 2 ? sc[Math.floor(n / 2)] : (sc[n / 2 - 1] + sc[n / 2]) / 2;
+        const p1 = rows.reduce((a, r) => a + Number(r.p1 || 0), 0) / n;
+        const p2 = rows.reduce((a, r) => a + Number(r.p2 || 0), 0) / n;
+        const p3 = rows.reduce((a, r) => a + Number(r.p3 || 0), 0) / n;
+        const totC = sc.filter(v => v >= 8).length;
+        const khaC = sc.filter(v => v >= 6.5 && v < 8).length;
+        const datC = sc.filter(v => v >= 5 && v < 6.5).length;
+        const kDatC = sc.filter(v => v < 5).length;
+        const missMap = {};
+        rows.forEach(r => (Array.isArray(r.qCols) ? r.qCols : []).forEach((c, idx) => {
+          const s = String(c || '');
+          if (s.includes('(S)') || s.includes('Sai')) missMap['Câu ' + (idx + 1)] = (missMap['Câu ' + (idx + 1)] || 0) + 1;
+        }));
+        const topMiss = Object.entries(missMap).sort((a, b) => b[1] - a[1]).slice(0, 5)
+          .map(([k, v]) => `${k} (${v}/${n} - ${fmtVnNum((v * 100) / n, 1)}%)`).join(', ');
+        const txt = [
+          `BÁO CÁO PHÂN TÍCH KẾT QUẢ TOÁN THPT 2027${filterExam ? ' — ' + filterExam : ''}`,
+          `- Tổng lượt nộp bài: ${n} học sinh`,
+          `- Điểm TB: ${fmtVnNum(mean, 2)}đ | Trung vị: ${fmtVnNum(med, 2)}đ | Cao nhất: ${fmtVnNum(sc[n - 1], 2)}đ | Thấp nhất: ${fmtVnNum(sc[0], 2)}đ`,
+          `- Trung bình từng phần: P.I ${fmtVnNum(p1, 2)}đ | P.II ${fmtVnNum(p2, 2)}đ | P.III ${fmtVnNum(p3, 2)}đ`,
+          `- Xếp loại (TT 22/2021): Tốt ${totC} (${fmtVnNum((totC * 100) / n, 1)}%) | Khá ${khaC} (${fmtVnNum((khaC * 100) / n, 1)}%) | Đạt ${datC} (${fmtVnNum((datC * 100) / n, 1)}%) | Không đạt ${kDatC} (${fmtVnNum((kDatC * 100) / n, 1)}%)`,
+          `- Tỷ lệ đạt (≥5,00đ): ${fmtVnNum(((n - kDatC) * 100) / n, 1)}%`,
+          topMiss ? `- Top câu sai nhiều cần chữa kỹ: ${topMiss}` : '- Chưa ghi nhận câu sai nổi bật.',
+          `Nguồn: TechMathEdu Portal 2027 (www.techmathedu.com)`
+        ].join('\n');
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(txt);
+          else {
+            const ta = document.createElement('textarea');
+            ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+            document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+          }
+          showToast('Đã sao chép báo cáo phân tích lớp — dán trực tiếp vào Zalo/Messenger!', 'success');
+        } catch (err) {
+          showToast('Không sao chép được tự động — hãy thử lại', 'warning');
+        }
+      });
 
       document.getElementById('selScoreSortMode')?.addEventListener('change', (e) => {
         state.adminResultSort = e.target.value;

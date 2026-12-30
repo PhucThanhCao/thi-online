@@ -94,11 +94,12 @@
       .option-btn {
         width: 100% !important;
         min-height: 42px;
-        padding: 8px 10px !important;
+        padding: 9px 10px !important;
         font-size: 0.98em;
       }
-      .js-open-mode, #btnSubmitExam, #btnStartExam, #btnSlidePrev, #btnSlideNext {
-        min-height: 40px;
+      .tme-fig-tools button {
+        width: 40px !important;
+        height: 40px !important;
       }
       .q-stem {
         font-size: 1em;
@@ -1373,14 +1374,29 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
       });
     }
 
+    let __tmeMjxRaf = 0;
+    let __tmeMjxChain = Promise.resolve();
     function typesetMath(scope) {
-      if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
-        window.MathJax.typesetPromise(scope ? [scope] : undefined).then(() => {
-          applyAdaptiveOptionGrids(scope || document);
-        }).catch(() => {});
-      } else {
-        applyAdaptiveOptionGrids(scope || document);
-      }
+      const targetEl = scope || document;
+      if (__tmeMjxRaf) cancelAnimationFrame(__tmeMjxRaf);
+      __tmeMjxRaf = requestAnimationFrame(() => {
+        __tmeMjxRaf = 0;
+        if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
+          __tmeMjxChain = __tmeMjxChain.then(() => {
+            if (scope && !document.contains(scope)) return;
+            if (typeof window.MathJax.typesetClear === 'function' && scope) {
+              try { window.MathJax.typesetClear([scope]); } catch (_) {}
+            }
+            return window.MathJax.typesetPromise(scope ? [scope] : undefined);
+          }).then(() => {
+            applyAdaptiveOptionGrids(targetEl);
+          }).catch(() => {
+            applyAdaptiveOptionGrids(targetEl);
+          });
+        } else {
+          applyAdaptiveOptionGrids(targetEl);
+        }
+      });
     }
 
     if (document.fonts && document.fonts.ready) {
@@ -2594,10 +2610,12 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
 
     function sanitizeSvgMarkup(svgStr) {
       return String(svgStr || '')
-        .replace(/<(script|iframe|object|embed|foreignObject)\b[\s\S]*?<\/\1>/gi, '')
-        .replace(/<(script|iframe|object|embed|foreignObject)\b[^>]*\/?>/gi, '')
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+        .replace(/<(?:iframe|object|embed|applet|meta|link)[^>]*>[\s\S]*?<\/(?:iframe|object|embed|applet)>/gi, '')
+        .replace(/<(?:iframe|object|embed|applet|meta|link)[^>]*\/?>/gi, '')
         .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-        .replace(/(?:xlink:)?href\s*=\s*(?:"\s*(?:javascript:|data:text\/html)[^"]*"|'\s*(?:javascript:|data:text\/html)[^']*')/gi, '');
+        .replace(/\b(?:xlink:)?href\s*=\s*(?:"\s*(?:javascript|data\s*:\s*text\/html)[^"]*"|'\s*(?:javascript|data\s*:\s*text\/html)[^']*')/gi, '');
     }
 
     function renderFigureBlock(fig, caption) {
@@ -2609,7 +2627,7 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
         : `<img src="${resolved}" alt="${escapeHtml(caption || 'Hình minh họa')}" class="pdf-exact-img max-w-full h-auto mx-auto rounded-lg transition-all duration-200" />`;
       return `
         <div class="tme-fig-box my-3 flex items-start gap-2 sm:gap-2.5 max-w-full" data-fig-zoom="1">
-          <div class="tme-fig-viewport flex-1 min-w-0 rounded-2xl border border-sky-200/90 dark:border-slate-500 bg-white dark:bg-slate-50 text-slate-900 p-3 sm:p-4 overflow-auto text-center shadow-[0_1px_3px_rgba(14,165,233,0.06)]">
+          <div class="tme-fig-viewport flex-1 min-w-0 rounded-2xl border border-sky-200/90 dark:border-slate-700 bg-white dark:bg-slate-900/90 p-3 sm:p-4 overflow-auto text-center shadow-[0_1px_3px_rgba(14,165,233,0.06)]">
             <div class="tme-fig-stage js-fig-quick-toggle cursor-zoom-in inline-flex items-center justify-center max-w-full" title="Bấm vào hình để phóng to / thu về tại chỗ">${inner}</div>
           </div>
           <div class="tme-fig-tools shrink-0 flex flex-col items-center gap-1.5 p-1.5 rounded-xl border border-sky-200/90 dark:border-slate-700 bg-sky-50/70 dark:bg-slate-800/80 shadow-sm">
@@ -3031,14 +3049,8 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
       return ordered;
     }
 
-    window.__tmeOrientationGraceUntil = 0;
-    const __markOrientationGrace = () => { window.__tmeOrientationGraceUntil = Date.now() + 1200; };
-    window.addEventListener('orientationchange', __markOrientationGrace, { passive: true });
-    window.addEventListener('resize', __markOrientationGrace, { passive: true });
-
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden || state.activeView !== 'exam' || !state.examState || !state.examState.started || state.examState.submitted) return;
-      if (Date.now() < (window.__tmeOrientationGraceUntil || 0)) return;
       const es = state.examState;
       const mode = getEffectiveAntiCheatMode();
       es.tabSwitches = (es.tabSwitches || 0) + 1;
@@ -4797,31 +4809,16 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
       return 'Kiến thức Toán tổng hợp';
     }
 
-    function normalizeCognitiveLevel(q) {
-      const raw = String((q && q.level) || '').toUpperCase().trim();
-      if (raw === 'NB' || raw.includes('NHẬN BIẾT')) return 'NB';
-      if (raw === 'TH' || raw.includes('THÔNG HIỂU')) return 'TH';
-      if (raw === 'VDC' || raw.includes('VẬN DỤNG CAO')) return 'VDC';
-      if (raw === 'VD' || raw.includes('VẬN DỤNG')) return 'VD';
-      if (Number(q && q.part) === 3) return 'VD';
-      if (Number(q && q.part) === 2) return 'TH';
-      return 'NB';
-    }
-
     function buildStudentDiagnosticReport(questions, answers, cheated, bd, score) {
       const topicMap = {};
-      const levelStats = { NB: { ok: 0, total: 0 }, TH: { ok: 0, total: 0 }, VD: { ok: 0, total: 0 }, VDC: { ok: 0, total: 0 } };
       const wrongDetails = [];
       (questions || []).forEach((q, i) => {
         const topic = detectMathTopicTag(q);
-        const lv = normalizeCognitiveLevel(q);
         if (!topicMap[topic]) topicMap[topic] = { topic, correct: 0, total: 0 };
         topicMap[topic].total++;
-        levelStats[lv].total++;
         const ok = !cheated && isQuestionCorrect(q, answers[i]);
         if (ok) {
           topicMap[topic].correct++;
-          levelStats[lv].ok++;
         } else {
           const pLbl = q.part ? `Câu ${q.partIdx} (Phần ${q.part === 1 ? 'I' : q.part === 2 ? 'II' : 'III'})` : `Câu ${i + 1}`;
           const rawAns = formatQuestionStudentAnswer(q, answers[i]);
@@ -4878,7 +4875,6 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
       }
 
       return {
-        levelStats,
         topicStats,
         weakTopics,
         wrongDetails,
@@ -6599,7 +6595,6 @@ Trả về JSON duy nhất: {"graphSpec": null, "svg": "<svg viewBox=\\"0 0 380 
         weakTopicsText: diagnostic.weakTopicsText,
         wrongSummaryText: diagnostic.wrongSummaryText,
         teacherComment: diagnostic.teacherComment,
-        levelStats: diagnostic.levelStats,
         diagnostic,
         qCols
       };
@@ -8552,7 +8547,6 @@ function renderAdminView() {
                 <button id="btnExportTex" type="button" class="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition">LaTeX (.tex)</button>
                 <button id="btnExportWordAdmin" type="button" class="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition">Word (.doc)</button>
                 <button id="btnExportExcelAdmin" type="button" class="h-7 px-2.5 rounded-md bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition">Excel 4 Sheet</button>
-                <button id="btnCopyExamInvite" type="button" class="h-7 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold whitespace-nowrap shrink-0 transition">Chép link phòng thi</button>
                 <button id="btnExportStandaloneHtml" type="button" class="h-7 px-2.5 rounded-md bg-indigo-500 hover:bg-indigo-400 text-white text-[11px] font-bold whitespace-nowrap shrink-0 transition">HTML GitHub</button>
               </div>
             </div>
@@ -8689,52 +8683,6 @@ function renderAdminView() {
                     }).join('') : '<div class="text-xs text-slate-400 italic py-6 text-center">Chưa ghi nhận câu làm sai nào trong tập lọc hiện tại</div>'}
                   </div>
                 </div>
-                ${(() => {
-                  const lvAgg = { NB: { ok: 0, total: 0, name: 'Nhận biết (NB)', color: 'bg-emerald-500' }, TH: { ok: 0, total: 0, name: 'Thông hiểu (TH)', color: 'bg-sky-500' }, VD: { ok: 0, total: 0, name: 'Vận dụng (VD)', color: 'bg-amber-500' }, VDC: { ok: 0, total: 0, name: 'Vận dụng cao (VDC)', color: 'bg-violet-500' } };
-                  filtered.forEach(({ r }) => {
-                    const ls = r.levelStats || (r.diagnostic && r.diagnostic.levelStats);
-                    if (ls) {
-                      ['NB', 'TH', 'VD', 'VDC'].forEach(k => {
-                        if (ls[k]) { lvAgg[k].ok += Number(ls[k].ok || 0); lvAgg[k].total += Number(ls[k].total || 0); }
-                      });
-                    } else if (Array.isArray(r.qCols) && r.qCols.length) {
-                      r.qCols.forEach((c, idx) => {
-                        const k = idx < 8 ? 'NB' : (idx < 16 ? 'TH' : (idx < 20 ? 'VD' : 'VDC'));
-                        lvAgg[k].total++;
-                        if (String(c || '').includes('(Đ)')) lvAgg[k].ok++;
-                      });
-                    }
-                  });
-                  const activeLvs = ['NB', 'TH', 'VD', 'VDC'].map(k => ({ key: k, ...lvAgg[k], pct: lvAgg[k].total ? (lvAgg[k].ok * 100) / lvAgg[k].total : -1 })).filter(x => x.total > 0);
-                  const weakest = activeLvs.slice().sort((a, b) => a.pct - b.pct)[0];
-                  const focusHint = weakest
-                    ? (weakest.pct < 65
-                      ? `Trọng tâm chữa bài lớp: tỷ lệ đúng nhóm ${weakest.name} còn thấp (${fmtVnNum(weakest.pct, 1)}%) — nên dành 15 phút đầu giờ chữa kỹ các dạng ${weakest.key}${topMissed.length ? ' và ' + topMissed.slice(0, 3).map(x => x[0]).join(', ') : ''}.`
-                      : `Nền tảng kiến thức cả lớp tương đối đồng đều (nhóm thấp nhất ${weakest.name} đạt ${fmtVnNum(weakest.pct, 1)}%) — có thể tăng cường bài luyện phân hóa VD/VDC.`)
-                    : 'Chưa đủ dữ liệu mức độ nhận thức — hệ thống sẽ tự tổng hợp ngay khi học sinh nộp bài.';
-                  return `
-                  <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 space-y-2.5">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                      <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">Tỷ lệ đúng theo mức độ nhận thức (NB / TH / VD / VDC)</span>
-                      <span class="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">Phân tích tự động cả lớp</span>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                      ${['NB', 'TH', 'VD', 'VDC'].map(k => {
-                        const it = lvAgg[k];
-                        const pct = it.total ? (it.ok * 100) / it.total : 0;
-                        return `<div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-1">
-                          <div class="flex items-center justify-between text-[11px] font-bold">
-                            <span class="text-slate-700 dark:text-slate-200">${it.name}</span>
-                            <span class="text-slate-900 dark:text-white">${it.total ? fmtVnNum(pct, 1) + '%' : '—'}</span>
-                          </div>
-                          <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div class="h-full ${it.color} rounded-full" style="width:${it.total ? Math.round(pct) : 0}%"></div></div>
-                          <div class="text-[10px] text-slate-500">${it.ok}/${it.total} lượt đúng</div>
-                        </div>`;
-                      }).join('')}
-                    </div>
-                    <div class="text-[11px] font-semibold text-slate-700 dark:text-slate-200 px-3 py-2 rounded-lg bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/70">${focusHint}</div>
-                  </div>`;
-                })()}
                 <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
                   <table class="w-full text-xs text-left border-collapse">
                     <thead>
@@ -9839,12 +9787,9 @@ function renderAdminView() {
       if (inpSearch) inpSearch.addEventListener('input', (e) => {
         state.searchQuery = e.target.value;
         const pos = e.target.selectionStart;
-        clearTimeout(window.__tmeHubSearchTimer);
-        window.__tmeHubSearchTimer = setTimeout(() => {
-          renderApp();
-          const refreshed = document.getElementById('inpPortalSearch');
-          if (refreshed) { refreshed.focus(); refreshed.setSelectionRange(pos, pos); }
-        }, 150);
+        renderApp();
+        const refreshed = document.getElementById('inpPortalSearch');
+        if (refreshed) { refreshed.focus(); refreshed.setSelectionRange(pos, pos); }
       });
 
       document.querySelectorAll('.js-toggle-chapter').forEach(btn => {
@@ -10375,53 +10320,7 @@ function renderAdminView() {
           else exportQuestionBankExStyTex(tgt.getQuestions());
         });
       }
-      document.getElementById('btnCopyExamInvite')?.addEventListener('click', async () => {
-        const tgt = getAdminTargetObject(state.adminSelectedTarget);
-        const title = tgt && tgt.isMock ? (tgt.exam.title || 'Đề thi thử Toán THPT 2027') : (tgt && tgt.lesson ? tgt.lesson.title : 'Cổng luyện thi Toán THPT 2027');
-        const code = tgt && tgt.isMock && tgt.exam.examCode ? `Mã đề ${tgt.exam.examCode}` : 'Bài luyện tập';
-        const dur = tgt && tgt.isMock ? (tgt.exam.durationMinutes || 90) : 45;
-        const qCnt = tgt && tgt.getQuestions ? tgt.getQuestions().length : 22;
-        const url = (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.href)) ? window.location.href : 'https://www.techmathedu.com';
-        const msg = [
-          `THÔNG BÁO VÀO PHÒNG THI TRỰC TUYẾN — TECHMATHEDU 2027`,
-          `- Nội dung: ${title} (${code})`,
-          `- Cấu trúc: ${qCnt} câu hỏi | Thời gian: ${dur} phút`,
-          `- Link làm bài: ${url}`,
-          `Lưu ý: Học sinh nhập đúng Họ tên, Lớp trước khi bấm Bắt đầu làm bài.`
-        ].join('\n');
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(msg);
-          else {
-            const ta = document.createElement('textarea');
-            ta.value = msg; ta.style.position = 'fixed'; ta.style.opacity = '0';
-            document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
-          }
-          showToast('Đã sao chép thông tin & link phòng thi — dán gửi ngay cho lớp!', 'success');
-        } catch (err) {
-          showToast('Không thể sao chép tự động — vui lòng thử lại', 'warning');
-        }
-      });
-
-      const btnHtmlNonStudio = document.getElementById('btnExportStandaloneHtml');
-      if (btnHtmlNonStudio && state.adminSubTab !== 'studio') {
-        btnHtmlNonStudio.addEventListener('click', () => {
-          try {
-            const clone = document.documentElement.cloneNode(true);
-            const rEl = clone.querySelector('#appRoot'); if (rEl) rEl.innerHTML = '';
-            const tEl = clone.querySelector('#toastContainer'); if (tEl) tEl.innerHTML = '';
-            clone.querySelectorAll('style[id^="MJX-"], style[data-mjx]').forEach(st => st.remove());
-            const safeSettings = Object.assign({}, state.settings, { geminiApiKey: '' });
-            delete safeSettings.adminPin;
-            const payload = { portalData: state.portalData, settings: safeSettings };
-            const boot = clone.querySelector('#tmePortalBootstrap');
-            if (boot) boot.textContent = JSON.stringify(payload).replace(/<\/script/gi, '<\\/script');
-            downloadTextBlob('<!DOCTYPE html>\n' + clone.outerHTML, 'techmathedu-portal-2027.html', 'text/html;charset=utf-8');
-            showToast('Đã xuất file HTML độc lập sẵn sàng đẩy lên GitHub!', 'success');
-          } catch (err) {
-            showToast('Lỗi xuất HTML: ' + err.message, 'error');
-          }
-        });
-      }
+      // Unified btnExportStandaloneHtml listener is bound once below for all Admin tabs
 
       if (state.adminSubTab === 'bank') {
         const getFilteredBank = () => {
@@ -10596,7 +10495,7 @@ function renderAdminView() {
           state.bankFilterQuery = e.target.value;
           state.bankPage = 1;
           if (bankSearchTimer) clearTimeout(bankSearchTimer);
-          bankSearchTimer = setTimeout(refreshBankListPartial, 150);
+          bankSearchTimer = setTimeout(refreshBankListPartial, 120);
         });
 
         const btnIssues = document.getElementById('btnToggleBankIssues');
@@ -11528,12 +11427,9 @@ function renderAdminView() {
       if (inpFiltRes) inpFiltRes.addEventListener('input', e => {
         state.adminResultQuery = e.target.value;
         const pos = e.target.selectionStart;
-        clearTimeout(window.__tmeResSearchTimer);
-        window.__tmeResSearchTimer = setTimeout(() => {
-          renderApp();
-          const rf = document.getElementById('inpFilterResultsAdmin');
-          if (rf) { rf.focus(); rf.setSelectionRange(pos, pos); }
-        }, 150);
+        renderApp();
+        const rf = document.getElementById('inpFilterResultsAdmin');
+        if (rf) { rf.focus(); rf.setSelectionRange(pos, pos); }
       });
 
       const idbStatus = document.getElementById('pdfIdbStatus');

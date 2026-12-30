@@ -2314,7 +2314,7 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
     // =========================================================================
     function ensureMockExamsSeed(data) {
       if (!data || typeof data !== 'object') return DEFAULT_PORTAL_DATA;
-      if (!Array.isArray(data.mockExams)) {
+      if (!Array.isArray(data.mockExams) || (data.mockExams.length === 0 && !data._allowEmptyMocks)) {
         data.mockExams = [JSON.parse(JSON.stringify(DEFAULT_EXAM_2008))];
       }
       return data;
@@ -2388,8 +2388,7 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
         defaultExamViewMode: 'full',
         showExamOmr: true,
         examFontSize: 'normal',
-        latexFontSync: true,
-        visibleTabs: { '12': true, '11': true, '10': true, mock: true, level: true }
+        latexFontSync: true
       }, safeGet(STORAGE_KEYS.SETTINGS, {})),
       activeTab: '12',
       searchQuery: '',
@@ -2464,22 +2463,6 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
       const g = state.portalData.grades[gKey];
       if (!g) return 0;
       return g.chapters.reduce((acc, ch) => acc + ch.lessons.length, 0);
-    }
-
-    const HUB_TAB_ORDER = ['12', '11', '10', 'mock', 'level'];
-    function getVisibleHubTabs() {
-      const raw = (state.settings && state.settings.visibleTabs && typeof state.settings.visibleTabs === 'object') ? state.settings.visibleTabs : {};
-      return {
-        '12': raw['12'] !== false,
-        '11': raw['11'] !== false,
-        '10': raw['10'] !== false,
-        mock: raw.mock !== false,
-        level: raw.level !== false
-      };
-    }
-    function getEnabledHubTabKeys() {
-      const vt = getVisibleHubTabs();
-      return HUB_TAB_ORDER.filter(k => vt[k]);
     }
 
     // =========================================================================
@@ -3835,22 +3818,6 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
     }
 
     function renderHubView() {
-      const vt = getVisibleHubTabs();
-      const enabledTabs = getEnabledHubTabKeys();
-      if (!enabledTabs.length) {
-        return `
-          <main class="w-full max-w-2xl mx-auto px-4 py-14 flex-1 flex items-center justify-center">
-            <div class="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center shadow-sm space-y-3">
-              <div class="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
-                <i data-lucide="lock" class="w-6 h-6"></i>
-              </div>
-              <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">Các khối lớp đang tạm đóng</h2>
-              <p class="text-sm text-slate-500 dark:text-slate-400">Giáo viên đang chuẩn bị nội dung bài giảng và đề thi. Vui lòng quay lại sau ít phút.</p>
-            </div>
-          </main>
-        `;
-      }
-      if (!vt[state.activeTab]) state.activeTab = enabledTabs[0];
       const isMockTab = state.activeTab === 'mock';
       const g = state.portalData.grades[state.activeTab] || state.portalData.grades['12'];
       const q = state.searchQuery.trim().toLowerCase();
@@ -3938,22 +3905,22 @@ Trả về JSON duy nhất: {"questionFound":true,"hasFigure":true,"box_2d":[ymi
         <div class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
           <div class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
             <div class="flex flex-wrap items-center gap-1.5">
-              ${['12', '11', '10'].filter(k => vt[k]).map(k => `
+              ${['12', '11', '10'].map(k => `
                 <button type="button" data-grade-tab="${k}" class="js-grade-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 shrink-0 transition ${state.activeTab === k ? 'bg-indigo-600 text-white shadow' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}">
                   <i data-lucide="graduation-cap" class="w-4 h-4"></i>
                   <span>Lớp ${k}</span>
                   <span class="px-1.5 py-0.5 rounded-md text-[10px] ${state.activeTab === k ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">${countLessonsInGrade(k)} bài</span>
                 </button>
               `).join('')}
-              ${vt.mock ? `<button type="button" data-grade-tab="mock" class="js-grade-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 shrink-0 transition ${state.activeTab === 'mock' ? 'bg-amber-600 text-white shadow' : 'text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-950/60'}">
+              <button type="button" data-grade-tab="mock" class="js-grade-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 shrink-0 transition ${state.activeTab === 'mock' ? 'bg-amber-600 text-white shadow' : 'text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-950/60'}">
                 <i data-lucide="award" class="w-4 h-4"></i>
                 <span>Thi Thử 2027</span>
                 <span class="px-1.5 py-0.5 rounded-md text-[10px] ${state.activeTab === 'mock' ? 'bg-white/20 text-white' : 'bg-amber-200/70 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200'}">${mockCount} đề</span>
-              </button>` : ''}
-              ${vt.level ? `<button type="button" data-grade-tab="level" class="js-grade-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 shrink-0 whitespace-nowrap ${state.activeTab === 'level' ? 'bg-emerald-600 text-white shadow' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100'}">
+              </button>
+              <button type="button" data-grade-tab="level" class="js-grade-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center gap-1.5 shrink-0 whitespace-nowrap ${state.activeTab === 'level' ? 'bg-emerald-600 text-white shadow' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100'}">
                 <i data-lucide="layers" class="w-4 h-4"></i>
                 <span>Ôn Mức Độ</span>
-              </button>` : ''}
+              </button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <div class="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
@@ -8777,50 +8744,6 @@ function renderAdminView() {
         ` : (state.adminSubTab === 'settings') ? `
         <main class="w-full max-w-none mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
           <div class="lg:col-span-6 space-y-4">
-            <!-- Grade & Module Visibility Toggle Card -->
-            ${(() => {
-              const vt = getVisibleHubTabs();
-              const openCnt = getEnabledHubTabKeys().length;
-              const tabDefs = [
-                { key: '12', label: 'Lớp 12', meta: `${countLessonsInGrade('12')} bài học` },
-                { key: '11', label: 'Lớp 11', meta: `${countLessonsInGrade('11')} bài học` },
-                { key: '10', label: 'Lớp 10', meta: `${countLessonsInGrade('10')} bài học` },
-                { key: 'mock', label: 'Thi Thử 2027', meta: `${(state.portalData.mockExams || []).length} đề thi` },
-                { key: 'level', label: 'Ôn Mức Độ', meta: 'Nhận biết đến Vận dụng' }
-              ];
-              return `
-                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                      <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="eye" class="w-4 h-4 text-emerald-600"></i> Đóng / Mở từng khối lớp &amp; chuyên mục</h3>
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${openCnt ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'}">Đang mở ${openCnt}/5</span>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                      <button id="btnOpenAllHubTabs" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition">Mở tất cả</button>
-                      <button id="btnOnlyGrade12HubTab" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold transition">Chỉ mở Lớp 12</button>
-                    </div>
-                  </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    ${tabDefs.map(t => {
-                      const on = !!vt[t.key];
-                      return `
-                        <label class="flex items-center justify-between gap-2.5 p-2.5 rounded-xl border cursor-pointer transition ${on ? 'bg-emerald-50/50 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/70' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 opacity-80'}">
-                          <div class="min-w-0">
-                            <div class="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">${t.label}</div>
-                            <div class="text-[10px] font-semibold ${on ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}">${on ? 'Đang mở' : 'Đang đóng'} (${t.meta})</div>
-                          </div>
-                          <span class="relative inline-flex items-center shrink-0">
-                            <input type="checkbox" data-hub-tab-key="${t.key}" class="js-toggle-hub-tab sr-only peer" ${on ? 'checked' : ''} />
-                            <span class="w-10 h-5 rounded-full bg-slate-300 dark:bg-slate-600 peer-checked:bg-emerald-600 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"></span>
-                          </span>
-                        </label>
-                      `;
-                    }).join('')}
-                  </div>
-                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Áp dụng tức thì trên giao diện Học sinh. Bấm <b>Xuất HTML độc lập</b> sau khi chỉnh để đồng bộ khi gửi link lên GitHub/Zalo.</p>
-                </div>
-              `;
-            })()}
             <!-- Exam Room Policy, Shuffle & Result Visibility Card -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm">
               <h3 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="sliders" class="w-4 h-4 text-indigo-600"></i> Cấu hình Phòng thi, Trộn đề &amp; Xem kết quả</h3>
@@ -10397,25 +10320,33 @@ function renderAdminView() {
           else exportQuestionBankExStyTex(tgt.getQuestions());
         });
       }
+      window.exportStandaloneHtmlForGitHub = function exportStandaloneHtmlForGitHub() {
+        try {
+          const clone = document.documentElement.cloneNode(true);
+          clone.classList.remove('dark');
+          clone.style.colorScheme = 'light';
+          const rEl = clone.querySelector('#appRoot'); if (rEl) rEl.innerHTML = '';
+          const tEl = clone.querySelector('#toastContainer'); if (tEl) tEl.innerHTML = '';
+          clone.querySelectorAll('#tmePdfDownloadModal, style[id^="MJX-"], style[data-mjx]').forEach(st => st.remove());
+          const safeSettings = Object.assign({}, state.settings, { geminiApiKey: '' });
+          delete safeSettings.adminPin;
+          const nowTs = Date.now();
+          const packedPortal = Object.assign({}, state.portalData, { _savedAt: nowTs });
+          const payload = { publishedAt: nowTs, portalData: packedPortal, settings: safeSettings };
+          const boot = clone.querySelector('#tmePortalBootstrap');
+          if (boot) boot.textContent = JSON.stringify(payload).replace(/<\/script/gi, '<\\/script');
+          const mockCnt = Array.isArray(packedPortal.mockExams) ? packedPortal.mockExams.length : 0;
+          const lessonCnt = Object.values(packedPortal.grades || {}).reduce((acc, g) => acc + (g.chapters || []).reduce((a2, c) => a2 + (c.lessons || []).length, 0), 0);
+          downloadTextBlob('<!DOCTYPE html>\n' + clone.outerHTML, 'index.html', 'text/html;charset=utf-8');
+          showToast(`Đã xuất index.html chứa đủ ${mockCnt} đề thi thử & ${lessonCnt} bài học (đã xóa API Key) — tải đè lên GitHub để nhúng vào website không mất dữ liệu!`, 'success');
+        } catch (err) {
+          showToast('Lỗi xuất HTML: ' + err.message, 'error');
+        }
+      };
+
       const btnHtmlNonStudio = document.getElementById('btnExportStandaloneHtml');
       if (btnHtmlNonStudio && state.adminSubTab !== 'studio') {
-        btnHtmlNonStudio.addEventListener('click', () => {
-          try {
-            const clone = document.documentElement.cloneNode(true);
-            const rEl = clone.querySelector('#appRoot'); if (rEl) rEl.innerHTML = '';
-            const tEl = clone.querySelector('#toastContainer'); if (tEl) tEl.innerHTML = '';
-            clone.querySelectorAll('style[id^="MJX-"], style[data-mjx]').forEach(st => st.remove());
-            const safeSettings = Object.assign({}, state.settings, { geminiApiKey: '' });
-            delete safeSettings.adminPin;
-            const payload = { publishedAt: Date.now(), portalData: Object.assign({}, state.portalData, { _savedAt: Date.now() }), settings: safeSettings };
-            const boot = clone.querySelector('#tmePortalBootstrap');
-            if (boot) boot.textContent = JSON.stringify(payload).replace(/<\/script/gi, '<\\/script');
-            downloadTextBlob('<!DOCTYPE html>\n' + clone.outerHTML, 'techmathedu-portal-2027.html', 'text/html;charset=utf-8');
-            showToast('Đã xuất file HTML độc lập sẵn sàng đẩy lên GitHub!', 'success');
-          } catch (err) {
-            showToast('Lỗi xuất HTML: ' + err.message, 'error');
-          }
-        });
+        btnHtmlNonStudio.addEventListener('click', () => window.exportStandaloneHtmlForGitHub());
       }
 
       if (state.adminSubTab === 'bank') {
@@ -11758,36 +11689,6 @@ function renderAdminView() {
         };
         sendResultToAppsScriptWebhook(testRec);
         showToast('Đã gửi yêu cầu thử tới Apps Script! Hãy kiểm tra Hộp thư đến (và Spam) của Gmail sau 5–10 giây.', 'success');
-      });
-
-      document.querySelectorAll('.js-toggle-hub-tab').forEach(chk => {
-        chk.addEventListener('change', (e) => {
-          const k = e.currentTarget.dataset.hubTabKey;
-          const vt = getVisibleHubTabs();
-          vt[k] = !!e.currentTarget.checked;
-          state.settings.visibleTabs = vt;
-          const enabled = getEnabledHubTabKeys();
-          if (enabled.length && !vt[state.activeTab]) state.activeTab = enabled[0];
-          safeSet(STORAGE_KEYS.SETTINGS, state.settings);
-          const lblMap = { '12': 'Lớp 12', '11': 'Lớp 11', '10': 'Lớp 10', mock: 'Thi Thử 2027', level: 'Ôn Mức Độ' };
-          showToast(`${vt[k] ? 'Đã mở' : 'Đã đóng'} mục ${lblMap[k] || k} trên giao diện Học sinh`, vt[k] ? 'success' : 'info');
-          renderApp();
-        });
-      });
-      const btnOpenAllTabs = document.getElementById('btnOpenAllHubTabs');
-      if (btnOpenAllTabs) btnOpenAllTabs.addEventListener('click', () => {
-        state.settings.visibleTabs = { '12': true, '11': true, '10': true, mock: true, level: true };
-        safeSet(STORAGE_KEYS.SETTINGS, state.settings);
-        showToast('Đã mở tất cả 5 khối lớp & chuyên mục trên giao diện Học sinh', 'success');
-        renderApp();
-      });
-      const btnOnly12Tab = document.getElementById('btnOnlyGrade12HubTab');
-      if (btnOnly12Tab) btnOnly12Tab.addEventListener('click', () => {
-        state.settings.visibleTabs = { '12': true, '11': false, '10': false, mock: false, level: false };
-        state.activeTab = '12';
-        safeSet(STORAGE_KEYS.SETTINGS, state.settings);
-        showToast('Đã chuyển sang chế độ Chỉ mở Lớp 12 (đóng Lớp 11, Lớp 10, Thi Thử 2027, Ôn Mức Độ)', 'info');
-        renderApp();
       });
 
       const selResMode = document.getElementById('selResultDisplayMode');
@@ -13363,23 +13264,7 @@ Trả về JSON duy nhất: {"analysis":"...","graphSpec":null,"svg":"<svg ...>.
       });
 
       document.getElementById('btnExportStandaloneHtml')?.addEventListener('click', () => {
-        try {
-          const clone = document.documentElement.cloneNode(true);
-          const rEl = clone.querySelector('#appRoot'); if (rEl) rEl.innerHTML = '';
-          const tEl = clone.querySelector('#toastContainer'); if (tEl) tEl.innerHTML = '';
-          clone.querySelectorAll('style[id^="MJX-"], style[data-mjx]').forEach(st => st.remove());
-          const safeSettings = Object.assign({}, state.settings, { geminiApiKey: '' });
-          delete safeSettings.adminPin;
-          const payload = { publishedAt: Date.now(), portalData: Object.assign({}, state.portalData, { _savedAt: Date.now() }), settings: safeSettings };
-          const boot = clone.querySelector('#tmePortalBootstrap');
-          if (boot) boot.textContent = JSON.stringify(payload).replace(/<\/script/gi, '<\\/script');
-          const html = '<!DOCTYPE html>\n' + clone.outerHTML;
-          const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a'); a.href = url; a.download = 'techmathedu-portal-2027.html'; a.click();
-          URL.revokeObjectURL(url);
-          showToast('Đã xuất techmathedu-portal-2027.html (đã xóa sạch API Key) sẵn sàng tải lên GitHub!', 'success');
-        } catch (err) { showToast('Lỗi xuất HTML: ' + err.message, 'error'); }
+        if (typeof window.exportStandaloneHtmlForGitHub === 'function') window.exportStandaloneHtmlForGitHub();
       });
     }
 
